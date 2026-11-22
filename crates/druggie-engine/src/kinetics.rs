@@ -1,0 +1,448 @@
+//! The flux law and its integration.
+//!
+//! Units are fixed: hours, micromoles, litres. Amounts are molar because a
+//! demethylation conserves moles, not milligrams.
+//!
+//! The state is `[amount per substance.., enzyme, cleared, depot..]`. A depot
+//! is the unabsorbed remainder of one dose of one substance; `cleared` sums
+//! every flux that leaves the modelled substances, so the total of amounts,
+//! depots and `cleared` changes only by dosing.
+
+use crate::scalar::Real;
+
+/// Which substances each route drains and feeds, and which substance occupies
+/// the shared enzyme.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Topology {
+    species: usize,
+    routes: Vec<Edge>,
+    occupant: usize,
+}
+
+/// One route: a flux out of `source`, into `product` when the product is a
+/// modelled substance.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Edge {
+    pub source: usize,
+    pub product: Option<usize>,
+}
+
+impl Topology {
+    /// # Panics
+    ///
+    /// Panics when a route or the occupant names a substance outside `species`.
+    pub fn new(species: usize, routes: Vec<Edge>, occupant: usize) -> Self {
+        assert!(
+            occupant < species,
+            "the occupant must be a modelled substance"
+        );
+        assert!(
+            routes.iter().all(|edge| edge.source < species
+                && edge.product.is_none_or(|product| product < species)),
+            "every route must join modelled substances"
+        );
+        Self {
+            species,
+            routes,
+            occupant,
+        }
+    }
+
+    pub const fn species(&self) -> usize {
+        self.species
+    }
+
+    pub fn routes(&self) -> &[Edge] {
+        &self.routes
+    }
+
+    /// State index of the shared enzyme's activity.
+    pub const fn enzyme(&self) -> usize {
+        self.species
+    }
+
+    /// State index of the cumulative flux leaving the modelled substances.
+    pub const fn cleared(&self) -> usize {
+        self.species + 1
+    }
+
+    const fn fixed(&self) -> usize {
+        self.species + 2
+    }
+}
+
+/// Coefficients held constant between events.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Regime<R> {
+    /// Apparent plasma-referenced volume per substance, litres.
+    pub volume: Vec<R>,
+    /// Per route, clearance carried by the shared enzyme at unit activity and
+    /// no occupancy, litres per hour.
+    pub shared: Vec<R>,
+    /// Per route, clearance independent of the shared enzyme, litres per hour.
+    pub private: Vec<R>,
+    /// Reciprocal of the occupant concentration that halves shared flux,
+    /// litres per micromole. Zero makes the kinetics linear.
+    pub occupancy: R,
+    /// Fractional turnover rate of the shared enzyme, per hour.
+    pub turnover: R,
+    /// Enzyme activity that synthesis alone would sustain.
+    pub target: R,
+    /// Multiplier on shared flux from reversible effects that track their
+    /// cause without delay.
+    pub relief: R,
+    /// Rate at which the enzyme is destroyed beyond its turnover, per hour.
+    pub inactivation: R,
+}
+
+impl<R: Real> Regime<R> {
+    /// Enzyme activity at which synthesis balances loss.
+    pub fn poise(&self) -> R {
+        self.target * self.turnover / (self.turnover + self.inactivation)
+    }
+}
+
+/// A discontinuity in the inputs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event<R> {
+    /// `amount` micromoles of `species` begin first-order absorption at `rate`
+    /// per hour.
+    Dose { species: usize, amount: R, rate: R },
+    /// `amount` micromoles of `species` enter plasma at once.
+    Bolus { species: usize, amount: R },
+    /// `species` enters plasma at `rate` micromoles per hour until a later
+    /// infusion of the same substance replaces that rate.
+    Infusion { species: usize, rate: R },
+    /// The coefficients become those of the indexed regime.
+    Regime(usize),
+}
+
+/// Everything that happens to one body: its regimes and its dated events.
+/// The body starts at `start` in regime zero, holding nothing, its enzyme
+/// poised.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Course<R> {
+    pub start: f64,
+    pub regimes: Vec<Regime<R>>,
+    /// Ascending in time.
+    pub events: Vec<(f64, Event<R>)>,
+}
+
+/// How step lengths are chosen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stepping {
+    /// Embedded error control. Each step keeps every state's error estimate
+    /// below `absolute + relative × magnitude`.
+    Adaptive {
+        relative: f64,
+        absolute: f64,
+        longest: f64,
+    },
+    /// Steps of at most this length whose boundaries depend only on the event
+    /// times, making the result a smooth function of every coefficient.
+    Fixed(f64),
+}
+
+/// Work one integration cost.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Effort {
+    pub accepted: u32,
+    pub rejected: u32,
+}
+
+struct Depot<R> {
+    species: usize,
+    rate: R,
+    born: f64,
+}
+
+/// A depot this many absorption time constants old is emptied into plasma.
+const SPENT: f64 = 36.0;
+
+// Dormand and Prince (1980), J Comput Appl Math 6:19, with the continuous
+// extension of Hairer, Nørsett and Wanner, Solving Ordinary Differential
+// Equations I, II.6.
+const A: [[f64; 6]; 6] = [
+    [1.0 / 5.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [3.0 / 40.0, 9.0 / 40.0, 0.0, 0.0, 0.0, 0.0],
+    [44.0 / 45.0, -56.0 / 15.0, 32.0 / 9.0, 0.0, 0.0, 0.0],
+    [
+        19372.0 / 6561.0,
+        -25360.0 / 2187.0,
+        64448.0 / 6561.0,
+        -212.0 / 729.0,
+        0.0,
+        0.0,
+    ],
+    [
+        9017.0 / 3168.0,
+        -355.0 / 33.0,
+        46732.0 / 5247.0,
+        49.0 / 176.0,
+        -5103.0 / 18656.0,
+        0.0,
+    ],
+    [
+        35.0 / 384.0,
+        0.0,
+        500.0 / 1113.0,
+        125.0 / 192.0,
+        -2187.0 / 6784.0,
+        11.0 / 84.0,
+    ],
+];
+const ERROR: [f64; 7] = [
+    71.0 / 57600.0,
+    0.0,
+    -71.0 / 16695.0,
+    71.0 / 1920.0,
+    -17253.0 / 339_200.0,
+    22.0 / 525.0,
+    -1.0 / 40.0,
+];
+const DENSE: [f64; 7] = [
+    -12_715_105_075.0 / 11_282_082_432.0,
+    0.0,
+    87_487_479_700.0 / 32_700_410_799.0,
+    -10_690_763_975.0 / 1_880_347_072.0,
+    701_980_252_875.0 / 199_316_789_632.0,
+    -1_453_857_185.0 / 822_651_844.0,
+    69_997_945.0 / 29_380_423.0,
+];
+
+struct Body<'a, R> {
+    topology: &'a Topology,
+    regime: &'a Regime<R>,
+    infusion: Vec<R>,
+    depots: Vec<Depot<R>>,
+}
+
+impl<R: Real> Body<'_, R> {
+    fn flux(&self, state: &[R], rate: &mut [R]) {
+        let Topology {
+            species,
+            routes,
+            occupant,
+        } = self.topology;
+        let regime = self.regime;
+        let enzyme = self.topology.enzyme();
+        rate.fill(R::ZERO);
+        let concentration = |substance: usize| state[substance] / regime.volume[substance];
+        let activity =
+            state[enzyme] * regime.relief / (R::ONE + regime.occupancy * concentration(*occupant));
+        let mut cleared = R::ZERO;
+        for (route, edge) in routes.iter().enumerate() {
+            let flux = (regime.shared[route] * activity + regime.private[route])
+                * concentration(edge.source);
+            rate[edge.source] -= flux;
+            match edge.product {
+                Some(product) => rate[product] += flux,
+                None => cleared += flux,
+            }
+        }
+        rate[enzyme] =
+            regime.turnover * (regime.target - state[enzyme]) - regime.inactivation * state[enzyme];
+        rate[self.topology.cleared()] = cleared;
+        for (rate, infusion) in rate.iter_mut().zip(&self.infusion) {
+            *rate += *infusion;
+        }
+        for (depot, slot) in self.depots.iter().zip(species + 2..) {
+            let absorbed = depot.rate * state[slot];
+            rate[slot] = -absorbed;
+            rate[depot.species] += absorbed;
+        }
+    }
+}
+
+/// Integrate `course` and report the state at each time of `grid`, which is
+/// ascending and does not precede the course's start.
+///
+/// `emit` receives the grid index and the state, laid out as the module
+/// describes; depots follow the fixed states in dosing order and their number
+/// varies along the course.
+///
+/// # Panics
+///
+/// Panics when the grid precedes the course, when an event names a regime or
+/// substance the course lacks, or when the step length collapses, which a
+/// finite course cannot cause.
+pub fn integrate<R: Real>(
+    topology: &Topology,
+    course: &Course<R>,
+    grid: &[f64],
+    stepping: Stepping,
+    mut emit: impl FnMut(usize, &[R]),
+) -> Effort {
+    let Some(&end) = grid.last() else {
+        return Effort::default();
+    };
+    assert!(
+        grid[0] >= course.start,
+        "the grid must not precede the course"
+    );
+    let fixed = topology.fixed();
+    let mut body = Body {
+        topology,
+        regime: &course.regimes[0],
+        infusion: vec![R::ZERO; topology.species],
+        depots: Vec::new(),
+    };
+    let mut state = vec![R::ZERO; fixed];
+    state[topology.enzyme()] = body.regime.poise();
+    let mut stage: [Vec<R>; 7] = std::array::from_fn(|_| vec![R::ZERO; fixed]);
+    let mut probe = vec![R::ZERO; fixed];
+    let mut next = vec![R::ZERO; fixed];
+    let mut time = course.start;
+    let mut events = course.events.iter().peekable();
+    let mut wanted = 0;
+    let mut effort = Effort::default();
+    let mut step = match stepping {
+        Stepping::Adaptive { longest, .. } => longest.min(1.0 / 64.0),
+        Stepping::Fixed(length) => length,
+    };
+    let mut fresh = true;
+    while wanted < grid.len() {
+        while let Some(&&(due, event)) = events.peek()
+            && due <= time
+        {
+            events.next();
+            retire(&mut body, &mut state, time);
+            match event {
+                Event::Dose {
+                    species,
+                    amount,
+                    rate,
+                } => {
+                    assert!(
+                        species < topology.species,
+                        "a dose names an unknown substance"
+                    );
+                    body.depots.push(Depot {
+                        species,
+                        rate,
+                        born: time,
+                    });
+                    state.push(amount);
+                }
+                Event::Bolus { species, amount } => state[species] += amount,
+                Event::Infusion { species, rate } => body.infusion[species] = rate,
+                Event::Regime(regime) => body.regime = &course.regimes[regime],
+            }
+            for buffer in stage.iter_mut().chain([&mut probe, &mut next]) {
+                buffer.resize(state.len(), R::ZERO);
+            }
+            fresh = true;
+        }
+        while wanted < grid.len() && grid[wanted] <= time {
+            emit(wanted, &state);
+            wanted += 1;
+        }
+        if wanted == grid.len() {
+            break;
+        }
+        let horizon = events.peek().map_or(end, |&&(due, _)| due.min(end));
+        if fresh {
+            body.flux(&state, &mut stage[0]);
+            fresh = false;
+        }
+        let length = step.min(horizon - time);
+        for index in 1..7 {
+            for (slot, value) in probe.iter_mut().enumerate() {
+                let mut sum = R::ZERO;
+                for (weight, slope) in A[index - 1].iter().zip(&stage[..index]) {
+                    sum += slope[slot].scale(*weight);
+                }
+                *value = state[slot] + sum.scale(length);
+            }
+            if index == 6 {
+                next.copy_from_slice(&probe);
+            }
+            let (earlier, later) = stage.split_at_mut(index);
+            let _ = earlier;
+            body.flux(&probe, &mut later[0]);
+        }
+        if let Stepping::Adaptive {
+            relative,
+            absolute,
+            longest,
+        } = stepping
+        {
+            let excess = (0..state.len())
+                .map(|slot| {
+                    let mut error = R::ZERO;
+                    for (weight, slope) in ERROR.iter().zip(&stage) {
+                        error += slope[slot].scale(*weight);
+                    }
+                    let scale =
+                        absolute + relative * state[slot].magnitude().max(next[slot].magnitude());
+                    error.magnitude() * length / scale
+                })
+                .fold(0.0, f64::max);
+            let growth = if excess > 0.0 {
+                (0.9 * excess.powf(-0.2)).clamp(0.2, 5.0)
+            } else {
+                5.0
+            };
+            if excess > 1.0 {
+                effort.rejected += 1;
+                step = length * growth;
+                assert!(time + step > time, "the step length collapsed at {time} h");
+                continue;
+            }
+            step = (length * growth).min(longest);
+        }
+        effort.accepted += 1;
+        let arrival = time + length;
+        // A step that ends at the horizon lands on it exactly, so events and
+        // the last grid time are met rather than approached.
+        let landed = if horizon - arrival <= f64::EPSILON * horizon.abs() {
+            horizon
+        } else {
+            arrival
+        };
+        while wanted < grid.len() && grid[wanted] < landed {
+            let fraction = (grid[wanted] - time) / length;
+            let complement = 1.0 - fraction;
+            for (slot, value) in probe.iter_mut().enumerate() {
+                let difference = next[slot] - state[slot];
+                let bend = stage[0][slot].scale(length) - difference;
+                let twist = difference - stage[6][slot].scale(length) - bend;
+                let mut quartic = R::ZERO;
+                for (weight, slope) in DENSE.iter().zip(&stage) {
+                    quartic += slope[slot].scale(*weight);
+                }
+                let quartic = quartic.scale(length);
+                *value = state[slot]
+                    + (difference
+                        + (bend + (twist + quartic.scale(complement)).scale(fraction))
+                            .scale(complement))
+                    .scale(fraction);
+            }
+            emit(wanted, &probe);
+            wanted += 1;
+        }
+        time = landed;
+        std::mem::swap(&mut state, &mut next);
+        stage.swap(0, 6);
+    }
+    effort
+}
+
+/// Empty every spent depot into plasma, conserving its remainder.
+fn retire<R: Real>(body: &mut Body<'_, R>, state: &mut Vec<R>, time: f64) {
+    let fixed = body.topology.fixed();
+    let mut slot = fixed;
+    body.depots.retain(|depot| {
+        let spent = depot.rate.span().0 * (time - depot.born) > SPENT;
+        if spent {
+            let remainder = state.remove(slot);
+            state[depot.species] += remainder;
+        } else {
+            slot += 1;
+        }
+        !spent
+    });
+}
+
+#[cfg(test)]
+mod tests;
