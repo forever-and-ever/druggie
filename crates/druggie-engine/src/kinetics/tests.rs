@@ -68,7 +68,7 @@ fn an_absorbed_parent_and_its_metabolite_follow_the_triexponential_chain() {
                 product: None,
             },
         ],
-        0,
+        &[0],
     );
     let (parent_volume, metabolite_volume) = (42.0, 50.0);
     let (formed, other, removed) = (5.0, 1.2, 7.5);
@@ -140,7 +140,7 @@ fn occupancy_slows_clearance_as_the_integrated_saturable_law_requires() {
             source: 0,
             product: None,
         }],
-        0,
+        &[0],
     );
     let (volume, clearance, half_occupancy) = (40.0, 6.0, 55.0_f64);
     let initial = 4000.0;
@@ -173,7 +173,7 @@ fn occupancy_slows_clearance_as_the_integrated_saturable_law_requires() {
 /// of turnover and inactivation, toward the level where synthesis balances loss.
 #[test]
 fn the_enzyme_relaxes_to_its_new_poise_at_the_combined_loss_rate() {
-    let topology = Topology::new(1, Vec::new(), 0);
+    let topology = Topology::new(1, Vec::new(), &[0]);
     let rested = regime::<f64>(&[1.0], &[], &[]);
     let driven = Regime {
         target: 2.3,
@@ -211,7 +211,7 @@ fn saturable<R: Real>(clearance: R, half_occupancy: R, amount: R) -> (Topology, 
                 product: None,
             },
         ],
-        0,
+        &[0],
     );
     let course = Course {
         start: 0.0,
@@ -310,7 +310,7 @@ fn readings_between_steps_converge_at_fifth_order() {
             source: 0,
             product: None,
         }],
-        0,
+        &[0],
     );
     let course = Course {
         start: 0.0,
@@ -359,7 +359,7 @@ proptest! {
             .collect();
         let (shared, private): (Vec<f64>, Vec<f64>) =
             clearances.into_iter().take(routes.len()).unzip();
-        let topology = Topology::new(3, routes, 0);
+        let topology = Topology::new(3, routes, &[0]);
         let mut events: Vec<(f64, Event<f64>)> = inputs
             .iter()
             .map(|&(time, species, amount, rate, oral)| {

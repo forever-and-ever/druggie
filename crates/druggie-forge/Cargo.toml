@@ -1,0 +1,15 @@
+[package]
+name = "druggie-forge"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+druggie-engine.workspace = true
+nuts-rs.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true

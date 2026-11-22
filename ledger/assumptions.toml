@@ -1,0 +1,92 @@
+# What the model takes to be true without the evidence deciding it.
+
+[[assumption]]
+id = "one-volume"
+title = "One well-mixed volume per substance"
+domain = "physiology"
+statement = "Each substance occupies a single apparent volume and its plasma concentration is the amount in the body divided by that volume."
+stake = "The first minutes after an intravenous dose, while the substance is still spreading from blood into tissue, read too low. Oral intakes are barely touched: absorption hides the spreading."
+
+[[assumption]]
+id = "first-order-absorption"
+title = "Absorption is first-order, complete and immediate to start"
+domain = "physiology"
+statement = "An oral dose leaves the gut at a rate proportional to what remains there, with no lag, and all of it reaches plasma."
+stake = "Peaks after slow-release products, or after a dose taken with a heavy meal, arrive later and lower than drawn."
+
+[[assumption]]
+id = "one-shared-enzyme"
+title = "One shared enzyme, everything else private"
+domain = "physiology"
+statement = "Each route's flux splits into a part carried by CYP1A2 and a private remainder. One latent activity per person scales every CYP1A2 part at once; private parts vary independently of it."
+stake = "A Factor that moves an enzyme other than CYP1A2 can be represented only as a change to private clearance as a whole."
+
+[[assumption]]
+id = "caffeine-occupancy"
+title = "Only caffeine crowds the enzyme"
+domain = "physiology"
+statement = "Enzyme-carried flux of every substance is divided by one plus the plasma caffeine concentration over the half-occupancy concentration. The metabolites are taken not to crowd the enzyme themselves."
+stake = "After days of heavy intake, when paraxanthine has built up, clearance may fall further than drawn."
+
+[[assumption]]
+id = "sinks"
+title = "Second-generation metabolites leave the model"
+domain = "scope"
+statement = "Methyluric acids, methylxanthines with one methyl group, and the acetylated uracils formed from the four modelled substances are not tracked."
+stake = "Nothing is drawn for them. None is known to act at the concentrations reached."
+
+[[assumption]]
+id = "size-law"
+title = "Size acts through weight alone"
+domain = "physiology"
+statement = "Clearance scales with weight to the power 0.75 and volume in proportion to weight, whatever the build."
+stake = "In obesity, where added weight is mostly fat that these water-soluble substances scarcely enter, both are overstated."
+
+[[assumption]]
+id = "lognormal-people"
+title = "People differ log-normally and independently"
+domain = "inference"
+statement = "A person's enzyme capacity, private clearance and volume each differ from the population median by an independent log-normal factor."
+stake = "Rare extremes, such as carriers of an uncommon gene variant, are represented only as tails of a smooth distribution."
+
+[[assumption]]
+id = "moment-matching"
+title = "Printed means and deviations are read as log-normal summaries"
+domain = "inference"
+statement = "A paper's arithmetic mean and standard deviation of a positive quantity are converted to the mean and variance of its logarithm as if the quantity were log-normal, and weighed by the exact sampling law of those two."
+stake = "Where a cohort is strongly skewed or mixed, its evidence is weighed slightly wrong."
+
+[[assumption]]
+id = "independent-findings"
+title = "Findings from one cohort are weighed independently"
+domain = "inference"
+statement = "Clearance, half-life and volume printed for the same subjects enter as separate evidence, joined only by their study's shared offset."
+stake = "The posterior is somewhat wider or narrower than a joint treatment of each cohort would give."
+
+[[assumption]]
+id = "absorption-by-occasion"
+title = "Absorption speed varies by occasion, not by person"
+domain = "inference"
+statement = "Studies dose each subject once per condition, so they cannot tell a person who always absorbs fast from an occasion that happened to be fast. All of that variability is assigned to the occasion: each intake draws its own absorption rate."
+stake = "If absorption speed is in truth a stable personal trait, the average of many intakes is drawn too confidently."
+
+[[assumption]]
+id = "adults-only"
+title = "Adults who are not pregnant"
+domain = "scope"
+statement = "The model describes people of eighteen years and over who are not pregnant."
+stake = "Pregnancy slows caffeine clearance several-fold by the third trimester, and newborns clear caffeine over days, not hours. Neither is drawn."
+
+[[assumption]]
+id = "no-clock"
+title = "No time of day"
+domain = "physiology"
+statement = "Clearance, volume and absorption do not vary with the hour."
+stake = "Any day-night rhythm in metabolism or stomach emptying is absent."
+
+[[assumption]]
+id = "total-plasma"
+title = "Concentrations are total plasma concentrations"
+domain = "scope"
+statement = "What is drawn is the concentration in plasma, counting both free substance and substance bound to plasma protein."
+stake = "Saliva, whole blood and tissue concentrations differ by factors the ledger states per matrix."

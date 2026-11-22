@@ -1,0 +1,216 @@
+# The structural dossier: what the model takes a body to be. Each number is a
+# prior or a declared identity. The studies under `studies/` move the priors;
+# nothing here is tuned to them.
+
+[reference]
+sex = "male"
+age_years = 30.0
+weight_kg = 70.0
+height_cm = 176.0
+
+[enzyme]
+name = "CYP1A2"
+glossary = "Cytochrome P450 1A2: the liver enzyme that carries most caffeine metabolism. How much of it a person has differs several-fold between people and moves with smoking, hormones and medicines."
+occupant = "caffeine"
+half_occupancy = { median = 30.0, fold = 6.0 }
+turnover_half_life = { median = 36.0, fold = 2.5 }
+because = """
+Caffeine competes with itself for the enzyme: the more of it in plasma, the \
+smaller the fraction each molecule gets, so clearance falls as intake rises. \
+The half-occupancy concentration is the total plasma caffeine, in micromoles \
+per litre, at which enzyme-carried flux is halved. The prior is weakly \
+informative: it spans concentrations from a single cup to heavy daily use. \
+Turnover is how fast the amount of enzyme follows a changed setting, such as \
+stopping smoking; the prior says a day or two, give or take a factor of 2.5.\
+"""
+
+[size.clearance]
+descriptor = "weight"
+exponent = 0.75
+because = "Clearance is scaled by body weight to the three-quarter power, the allometric convention for metabolic rates. A convention, not a caffeine-specific finding."
+
+[size.volume]
+descriptor = "weight"
+exponent = 1.0
+because = "Methylxanthines spread through body water, which in adults of ordinary build rises in proportion to weight."
+
+[variability]
+enzyme = { half_normal = 0.8 }
+private = { half_normal = 0.5 }
+volume = { half_normal = 0.3 }
+occasion = { half_normal = 0.8 }
+wander = { half_normal = 0.25 }
+cohort = { half_normal = 0.3 }
+
+[synthesis]
+discord = { half_normal = 0.15 }
+
+[fed]
+multiplier = { median = 0.5, fold = 3.0 }
+because = "Food in the stomach slows the passage of a dose to the intestine, where it is absorbed. The prior says about half as fast, give or take a factor of three; how much is absorbed is taken as unchanged."
+
+[[substance]]
+id = "caffeine"
+name = "Caffeine"
+abbreviation = "CAF"
+glossary = "1,3,7-trimethylxanthine: the stimulant of coffee, tea, cola, energy drinks and many headache tablets."
+molar_mass = 194.19
+clearance = { median = 8.0, fold = 3.0 }
+volume = { median = 42.0, fold = 1.6 }
+bioavailability = { exactly = 1.0 }
+share_spread = 0.6
+because = "Weakly informative priors for the reference adult at low concentration: clearance near 8 L/h and volume near 0.6 L/kg, each wide enough to leave the studies in charge. Oral caffeine is taken as completely absorbed."
+
+[[substance]]
+id = "paraxanthine"
+name = "Paraxanthine"
+abbreviation = "PX"
+glossary = "1,7-dimethylxanthine: caffeine with the methyl group at position 3 removed. The main human metabolite of caffeine and a stimulant in its own right; food does not contain it."
+molar_mass = 180.16
+clearance = { median = 8.0, fold = 3.0 }
+volume = { median = 45.0, fold = 1.6 }
+bioavailability = { exactly = 1.0 }
+share_spread = 0.6
+because = "Weakly informative priors for the reference adult; paraxanthine is cleared about as fast as caffeine."
+
+[[substance]]
+id = "theobromine"
+name = "Theobromine"
+abbreviation = "TB"
+glossary = "3,7-dimethylxanthine: caffeine with the methyl group at position 1 removed. A minor metabolite of caffeine and the main methylxanthine of cocoa and chocolate."
+molar_mass = 180.16
+clearance = { median = 5.0, fold = 3.0 }
+volume = { median = 45.0, fold = 1.6 }
+bioavailability = { exactly = 1.0 }
+share_spread = 0.6
+because = "Weakly informative priors for the reference adult; theobromine is cleared more slowly than caffeine."
+
+[[substance]]
+id = "theophylline"
+name = "Theophylline"
+abbreviation = "TP"
+glossary = "1,3-dimethylxanthine: caffeine with the methyl group at position 7 removed. A minor metabolite of caffeine, present in tea, and an asthma medicine with a narrow margin between effect and harm."
+molar_mass = 180.16
+clearance = { median = 3.5, fold = 3.0 }
+volume = { median = 32.0, fold = 1.6 }
+bioavailability = { exactly = 1.0 }
+share_spread = 0.6
+because = "Weakly informative priors for the reference adult; theophylline is the slowest of the four and occupies the smallest volume."
+
+[[route]]
+id = "caffeine-n3"
+name = "N3-demethylation"
+glossary = "Removal of the methyl group at position 3 of caffeine, leaving paraxanthine. The dominant fate of caffeine in adults."
+source = "caffeine"
+product = "paraxanthine"
+share = 0.78
+enzyme = { median = 0.9, spread = 1.0 }
+because = "Prior median: about four fifths of caffeine clearance. The enzyme fraction says CYP1A2 carries most of this reaction."
+
+[[route]]
+id = "caffeine-n1"
+name = "N1-demethylation"
+glossary = "Removal of the methyl group at position 1 of caffeine, leaving theobromine."
+source = "caffeine"
+product = "theobromine"
+share = 0.10
+enzyme = { median = 0.8, spread = 1.0 }
+because = "Prior median: about a tenth of caffeine clearance, carried mostly by CYP1A2."
+
+[[route]]
+id = "caffeine-n7"
+name = "N7-demethylation"
+glossary = "Removal of the methyl group at position 7 of caffeine, leaving theophylline."
+source = "caffeine"
+product = "theophylline"
+share = 0.05
+enzyme = { median = 0.8, spread = 1.0 }
+because = "Prior median: about a twentieth of caffeine clearance, carried mostly by CYP1A2."
+
+[[route]]
+id = "caffeine-other"
+name = "Other metabolism"
+glossary = "Every other chemical fate of caffeine, chiefly oxidation at carbon 8 to 1,3,7-trimethyluric acid. Its products are not modelled."
+source = "caffeine"
+share = 0.05
+enzyme = { median = 0.5, spread = 1.5 }
+because = "Prior median: about a twentieth of caffeine clearance. Several enzymes share it; the prior on the CYP1A2 fraction is deliberately open."
+
+[[route]]
+id = "caffeine-renal"
+name = "Renal excretion"
+glossary = "Caffeine leaving unchanged in urine. The kidney filters it and then reabsorbs nearly all of it."
+source = "caffeine"
+share = 0.02
+enzyme = { exactly = 0.0 }
+renal = true
+because = "Prior median: a fiftieth of caffeine clearance."
+
+[[route]]
+id = "paraxanthine-metabolism"
+name = "Metabolism"
+glossary = "Every chemical fate of paraxanthine: removal of the methyl group at position 7, oxidation at carbon 8, and what follows. Its products are not modelled."
+source = "paraxanthine"
+share = 0.9
+enzyme = { median = 0.7, spread = 1.0 }
+because = "Prior median: nine tenths of paraxanthine clearance, most of it carried by CYP1A2."
+
+[[route]]
+id = "paraxanthine-renal"
+name = "Renal excretion"
+glossary = "Paraxanthine leaving unchanged in urine."
+source = "paraxanthine"
+share = 0.1
+enzyme = { exactly = 0.0 }
+renal = true
+because = "Prior median: a tenth of paraxanthine clearance."
+
+[[route]]
+id = "theobromine-metabolism"
+name = "Metabolism"
+glossary = "Every chemical fate of theobromine: removal of either methyl group and oxidation at carbon 8. Its products are not modelled."
+source = "theobromine"
+share = 0.85
+enzyme = { median = 0.5, spread = 1.0 }
+because = "Prior median: most of theobromine clearance. CYP1A2 shares the work with other enzymes, so its fraction is centred on a half."
+
+[[route]]
+id = "theobromine-renal"
+name = "Renal excretion"
+glossary = "Theobromine leaving unchanged in urine."
+source = "theobromine"
+share = 0.15
+enzyme = { exactly = 0.0 }
+renal = true
+because = "Prior median: about a seventh of theobromine clearance."
+
+[[route]]
+id = "theophylline-metabolism"
+name = "Metabolism"
+glossary = "Every chemical fate of theophylline: removal of either methyl group and oxidation at carbon 8. Its products are not modelled."
+source = "theophylline"
+share = 0.87
+enzyme = { median = 0.8, spread = 1.0 }
+because = "Prior median: most of theophylline clearance, carried mostly by CYP1A2."
+
+[[route]]
+id = "theophylline-renal"
+name = "Renal excretion"
+glossary = "Theophylline leaving unchanged in urine."
+source = "theophylline"
+share = 0.13
+enzyme = { exactly = 0.0 }
+renal = true
+because = "Prior median: about an eighth of theophylline clearance."
+
+[[absorption]]
+id = "solution"
+name = "Dissolved"
+rate = { median = 4.0, fold = 4.0 }
+because = "A drink or oral solution needs no time to dissolve. The prior puts the absorption half-time near ten minutes, give or take a factor of four."
+
+[[absorption]]
+id = "solid"
+name = "Capsule or tablet"
+rate = { median = 2.5, fold = 4.0 }
+because = "A solid must first disintegrate and dissolve. The prior puts the absorption half-time near a quarter hour, give or take a factor of four."

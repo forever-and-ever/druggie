@@ -1,0 +1,133 @@
+design = "Randomised four-way crossover in one group; single oral doses at least one week apart."
+audit = "Read from the full text by a language model returning page-cited fragments, 2026-11-22; every number below was re-read against its fragment."
+note = "Volumes at steady state for caffeine, paraxanthine and theobromine are printed only as a range, 0.63 to 0.72 L/kg, and so are not entered."
+
+[source]
+id = "lelo1986a"
+citation = "Lelo A, Birkett DJ, Robson RA, Miners JO. Comparative pharmacokinetics of caffeine and its primary demethylated metabolites paraxanthine, theobromine and theophylline in man. Br J Clin Pharmacol. 1986;22(2):177-182."
+year = 1986
+doi = "10.1111/j.1365-2125.1986.tb05246.x"
+pmid = "3756065"
+basis = "full_text"
+artifact = "7508f06813cbf38b4e8b4afba074e0d96ff9261cc7af0c7351b799f6fec8ad65"
+
+[[arm]]
+id = "men"
+n = 6
+female = 0
+age_years = { min = 19, max = 21 }
+weight_kg = { min = 62, max = 104 }
+description = "Healthy non-smoking men, free of methylxanthines for four days before and during sampling, fasted from the evening before until four hours after each dose."
+
+[[protocol]]
+id = "caffeine"
+arm = "men"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 270 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "Gelatin capsule. The sampling span is not printed in the fragments read; 24 h is assumed."
+
+[[protocol]]
+id = "paraxanthine"
+arm = "men"
+matrix = "plasma"
+dose = [{ substance = "paraxanthine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "Gelatin capsule."
+
+[[protocol]]
+id = "theobromine"
+arm = "men"
+matrix = "plasma"
+dose = [{ substance = "theobromine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "Gelatin capsule."
+
+[[protocol]]
+id = "theophylline"
+arm = "men"
+matrix = "plasma"
+dose = [{ substance = "theophylline", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "Two 125 mg tablets."
+
+[[finding]]
+protocol = "caffeine"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 2.07, sd = 0.96 }
+role = "fit"
+at = "p. 3"
+quote = "total clearances of CA and PX as 2.07 ± 0.96 and 2.20 ± 0.91 ml min−1 kg−1"
+
+[[finding]]
+protocol = "caffeine"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 4.1, sd = 1.3 }
+role = "fit"
+at = "p. 3"
+quote = "The half-lives of CA and PX were similar in value (4.1 ± 1.3 and 3.1 ± 0.8 h, respectively)"
+
+[[finding]]
+protocol = "paraxanthine"
+analyte = "paraxanthine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 2.20, sd = 0.91 }
+role = "fit"
+at = "p. 3"
+quote = "total clearances of CA and PX as 2.07 ± 0.96 and 2.20 ± 0.91 ml min−1 kg−1"
+
+[[finding]]
+protocol = "paraxanthine"
+analyte = "paraxanthine"
+measure = { half_life = "h" }
+statistic = { mean = 3.1, sd = 0.8 }
+role = "fit"
+at = "p. 3"
+quote = "The half-lives of CA and PX were similar in value (4.1 ± 1.3 and 3.1 ± 0.8 h, respectively)"
+
+[[finding]]
+protocol = "theobromine"
+analyte = "theobromine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 1.20, sd = 0.40 }
+role = "fit"
+at = "p. 3"
+quote = "TP and TB as 0.93 ± 0.22 and 1.20 ± 0.40 ml min−1 kg−1"
+
+[[finding]]
+protocol = "theobromine"
+analyte = "theobromine"
+measure = { half_life = "h" }
+statistic = { mean = 7.2, sd = 1.6 }
+role = "fit"
+at = "p. 3"
+quote = "TP and TB half-lives as 6.2 ± 1.4 and 7.2 ± 1.6 h"
+
+[[finding]]
+protocol = "theophylline"
+analyte = "theophylline"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 0.93, sd = 0.22 }
+role = "fit"
+at = "p. 3"
+quote = "TP and TB as 0.93 ± 0.22 and 1.20 ± 0.40 ml min−1 kg−1"
+
+[[finding]]
+protocol = "theophylline"
+analyte = "theophylline"
+measure = { half_life = "h" }
+statistic = { mean = 6.2, sd = 1.4 }
+role = "fit"
+at = "p. 3"
+quote = "TP and TB half-lives as 6.2 ± 1.4 and 7.2 ± 1.6 h"
+
+[[finding]]
+protocol = "theophylline"
+analyte = "theophylline"
+measure = { volume = "L/kg" }
+statistic = { mean = 0.44, sd = 0.08 }
+role = "context"
+at = "p. 5"
+quote = "The volume of distribution at steady state for TP (0.44 ± 0.08 l kg−1) was lower"

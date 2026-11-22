@@ -3,20 +3,23 @@
 //! Units are fixed: hours, micromoles, litres. Amounts are molar because a
 //! demethylation conserves moles, not milligrams.
 //!
-//! The state is `[amount per substance.., enzyme, cleared, depot..]`. A depot
-//! is the unabsorbed remainder of one dose of one substance; `cleared` sums
-//! every flux that leaves the modelled substances, so the total of amounts,
-//! depots and `cleared` changes only by dosing.
+//! The state is `[amount per substance.., enzyme, cleared, exposure per
+//! substance.., depot..]`. A depot is the unabsorbed remainder of one dose of
+//! one substance; `cleared` sums every flux that leaves the modelled
+//! substances, so the total of amounts, depots and `cleared` changes only by
+//! dosing. An exposure is the time integral of one substance's concentration,
+//! carried only by a gauged topology.
 
 use crate::scalar::Real;
 
-/// Which substances each route drains and feeds, and which substance occupies
+/// Which substances each route drains and feeds, and which substances occupy
 /// the shared enzyme.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Topology {
     species: usize,
     routes: Vec<Edge>,
-    occupant: usize,
+    occupants: Vec<usize>,
+    gauged: bool,
 }
 
 /// One route: a flux out of `source`, into `product` when the product is a
@@ -30,11 +33,11 @@ pub struct Edge {
 impl Topology {
     /// # Panics
     ///
-    /// Panics when a route or the occupant names a substance outside `species`.
-    pub fn new(species: usize, routes: Vec<Edge>, occupant: usize) -> Self {
+    /// Panics when a route or an occupant names a substance outside `species`.
+    pub fn new(species: usize, routes: Vec<Edge>, occupants: &[usize]) -> Self {
         assert!(
-            occupant < species,
-            "the occupant must be a modelled substance"
+            occupants.iter().all(|&occupant| occupant < species),
+            "every occupant must be a modelled substance"
         );
         assert!(
             routes.iter().all(|edge| edge.source < species
@@ -44,8 +47,16 @@ impl Topology {
         Self {
             species,
             routes,
-            occupant,
+            occupants: occupants.into(),
+            gauged: false,
         }
+    }
+
+    /// The same topology, also integrating each substance's concentration.
+    #[must_use]
+    pub fn gauged(mut self) -> Self {
+        self.gauged = true;
+        self
     }
 
     pub const fn species(&self) -> usize {
@@ -66,8 +77,20 @@ impl Topology {
         self.species + 1
     }
 
-    const fn fixed(&self) -> usize {
-        self.species + 2
+    /// State index of the time integral of one substance's concentration,
+    /// micromole hours per litre.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the topology is not gauged.
+    pub fn exposure(&self, substance: usize) -> usize {
+        assert!(self.gauged, "only a gauged topology integrates exposure");
+        self.species + 2 + substance
+    }
+
+    /// Number of states that precede the depots.
+    pub const fn fixed(&self) -> usize {
+        self.species + if self.gauged { 2 + self.species } else { 2 }
     }
 }
 
@@ -81,8 +104,8 @@ pub struct Regime<R> {
     pub shared: Vec<R>,
     /// Per route, clearance independent of the shared enzyme, litres per hour.
     pub private: Vec<R>,
-    /// Reciprocal of the occupant concentration that halves shared flux,
-    /// litres per micromole. Zero makes the kinetics linear.
+    /// Reciprocal of the summed occupant concentration that halves shared
+    /// flux, litres per micromole. Zero makes the kinetics linear.
     pub occupancy: R,
     /// Fractional turnover rate of the shared enzyme, per hour.
     pub turnover: R,
@@ -126,6 +149,23 @@ pub struct Course<R> {
     pub regimes: Vec<Regime<R>>,
     /// Ascending in time.
     pub events: Vec<(f64, Event<R>)>,
+}
+
+impl<R: Copy> Course<R> {
+    /// The regime in force at `time`.
+    pub fn regime_at(&self, time: f64) -> &Regime<R> {
+        let index = self
+            .events
+            .iter()
+            .take_while(|(due, _)| *due <= time)
+            .filter_map(|(_, event)| match event {
+                Event::Regime(index) => Some(*index),
+                _ => None,
+            })
+            .last()
+            .unwrap_or(0);
+        &self.regimes[index]
+    }
 }
 
 /// How step lengths are chosen.
@@ -222,14 +262,17 @@ impl<R: Real> Body<'_, R> {
         let Topology {
             species,
             routes,
-            occupant,
+            occupants,
+            gauged,
         } = self.topology;
         let regime = self.regime;
         let enzyme = self.topology.enzyme();
         rate.fill(R::ZERO);
         let concentration = |substance: usize| state[substance] / regime.volume[substance];
-        let activity =
-            state[enzyme] * regime.relief / (R::ONE + regime.occupancy * concentration(*occupant));
+        let crowd = occupants
+            .iter()
+            .fold(R::ZERO, |crowd, &occupant| crowd + concentration(occupant));
+        let activity = state[enzyme] * regime.relief / (R::ONE + regime.occupancy * crowd);
         let mut cleared = R::ZERO;
         for (route, edge) in routes.iter().enumerate() {
             let flux = (regime.shared[route] * activity + regime.private[route])
@@ -246,7 +289,12 @@ impl<R: Real> Body<'_, R> {
         for (rate, infusion) in rate.iter_mut().zip(&self.infusion) {
             *rate += *infusion;
         }
-        for (depot, slot) in self.depots.iter().zip(species + 2..) {
+        if *gauged {
+            for substance in 0..*species {
+                rate[species + 2 + substance] = concentration(substance);
+            }
+        }
+        for (depot, slot) in self.depots.iter().zip(self.topology.fixed()..) {
             let absorbed = depot.rate * state[slot];
             rate[slot] = -absorbed;
             rate[depot.species] += absorbed;
