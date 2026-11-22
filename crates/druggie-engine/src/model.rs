@@ -116,6 +116,26 @@ pub struct Effect {
     quantity: Quantity,
 }
 
+/// A vehicle, compiled: how it is absorbed and what one serving carries.
+#[derive(Clone, Debug)]
+pub struct Carrier {
+    /// Absorption class, by ledger position.
+    pub class: usize,
+    pub cargo: Vec<Cargo>,
+}
+
+/// One substance a vehicle carries.
+#[derive(Clone, Copy, Debug)]
+pub struct Cargo {
+    pub substance: usize,
+    /// Median milligrams per serving across products of the kind.
+    pub milligrams: f64,
+    /// Standard deviation of the logarithm between products of the kind.
+    pub product: f64,
+    /// Standard deviation of the logarithm between servings of one product.
+    pub serving: f64,
+}
+
 #[derive(Debug)]
 struct Passage {
     source: usize,
@@ -182,6 +202,7 @@ pub struct Model {
     fed: Quantity,
     spreads: Spreads<Quantity>,
     effects: Vec<Effect>,
+    carriers: Vec<Carrier>,
     reference_weight: f64,
     clearance_exponent: f64,
     volume_exponent: f64,
@@ -214,6 +235,33 @@ pub struct Population<R> {
     pub spread: Spreads<R>,
     /// Per [`Model::effects`] entry: its multiplier.
     pub effect: Vec<R>,
+}
+
+impl<R: Copy> Population<R> {
+    /// The same population in another scalar.
+    pub fn map<S>(&self, lift: impl Fn(R) -> S) -> Population<S> {
+        let each = |values: &[R]| values.iter().map(|&value| lift(value)).collect();
+        Population {
+            clearance: each(&self.clearance),
+            volume: each(&self.volume),
+            bioavailability: each(&self.bioavailability),
+            share: each(&self.share),
+            carriage: each(&self.carriage),
+            half_occupancy: lift(self.half_occupancy),
+            turnover_half_life: lift(self.turnover_half_life),
+            absorption: each(&self.absorption),
+            fed: lift(self.fed),
+            spread: Spreads {
+                enzyme: lift(self.spread.enzyme),
+                private: lift(self.spread.private),
+                volume: lift(self.spread.volume),
+                occasion: lift(self.spread.occasion),
+                wander: lift(self.spread.wander),
+                cohort: lift(self.spread.cohort),
+            },
+            effect: each(&self.effect),
+        }
+    }
 }
 
 /// One person's departures from the population median, as multipliers.
@@ -381,6 +429,23 @@ impl Model {
             fed,
             spreads,
             effects,
+            carriers: ledger
+                .vehicles
+                .iter()
+                .map(|vehicle| Carrier {
+                    class: ledger.absorptions.place(&vehicle.absorption),
+                    cargo: vehicle
+                        .content
+                        .iter()
+                        .map(|content| Cargo {
+                            substance: ledger.substances.place(&content.substance),
+                            milligrams: content.milligrams.median(),
+                            product: content.milligrams.log_deviation().unwrap_or(0.0),
+                            serving: content.serving_deviation,
+                        })
+                        .collect(),
+                })
+                .collect(),
             reference_weight: ledger.reference.weight_kg,
             clearance_exponent: ledger.size.clearance.exponent,
             volume_exponent: ledger.size.volume.exponent,
@@ -401,6 +466,11 @@ impl Model {
 
     pub fn effects(&self) -> &[Effect] {
         &self.effects
+    }
+
+    /// The ledger's vehicles, in ledger order.
+    pub fn carriers(&self) -> &[Carrier] {
+        &self.carriers
     }
 
     pub fn substances(&self) -> usize {

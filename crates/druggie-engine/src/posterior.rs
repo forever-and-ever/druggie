@@ -3,7 +3,7 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use crate::{ledger::Seal, model::Model};
+use crate::{ensemble::normal, ledger::Seal, model::Model};
 
 const EMBEDDED: Option<&[u8]> = include!(concat!(env!("OUT_DIR"), "/posterior.rs"));
 const MAGIC: &[u8; 8] = b"DRUGPOST";
@@ -57,6 +57,24 @@ impl Posterior {
             coordinates,
             draws,
         }
+    }
+
+    /// Draws from the prior alone: what the model holds before any study is
+    /// weighed.
+    pub fn prior(seal: Seal, model: &Model, draws: usize, seed: u64) -> Self {
+        let values = (0..draws)
+            .flat_map(|draw| {
+                model.laws().iter().enumerate().map(move |(index, law)| {
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "the posterior is stored at single precision by design"
+                    )]
+                    let coordinate = law.draw(normal([seed, draw as u64, index as u64])) as f32;
+                    coordinate
+                })
+            })
+            .collect();
+        Self::new(seal, model.keys().len(), values)
     }
 
     /// The posterior this build carries, proven to belong to `seal` and `model`.
@@ -133,3 +151,6 @@ impl Posterior {
         &self.draws[index * self.coordinates..][..self.coordinates]
     }
 }
+
+#[cfg(test)]
+mod tests;

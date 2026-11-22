@@ -94,6 +94,157 @@ impl Topology {
     }
 }
 
+/// A view of a topology that keeps only the substances a question depends
+/// on, and of any course over it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Lens {
+    topology: Topology,
+    /// Kept substances, ascending, by their index in the whole topology.
+    species: Vec<usize>,
+    /// Kept routes, ascending, by their index in the whole topology.
+    routes: Vec<usize>,
+}
+
+impl Topology {
+    /// The part of this topology that determines the `wanted` substances when
+    /// only the `dosed` substances ever enter the body: the wanted, every
+    /// occupant that can be present, and all they are formed from.
+    pub fn focused(&self, wanted: &[usize], dosed: &[usize]) -> Lens {
+        let mut present = vec![false; self.species];
+        for &substance in dosed {
+            present[substance] = true;
+        }
+        let mut kept = vec![false; self.species];
+        for &substance in wanted {
+            kept[substance] = true;
+        }
+        loop {
+            let mut grew = false;
+            for edge in &self.routes {
+                if let Some(product) = edge.product {
+                    if present[edge.source] && !present[product] {
+                        present[product] = true;
+                        grew = true;
+                    }
+                    if kept[product] && present[edge.source] && !kept[edge.source] {
+                        kept[edge.source] = true;
+                        grew = true;
+                    }
+                }
+            }
+            for &occupant in &self.occupants {
+                if present[occupant] && !kept[occupant] {
+                    kept[occupant] = true;
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        let species: Vec<usize> = (0..self.species)
+            .filter(|&substance| kept[substance])
+            .collect();
+        let place = |substance: usize| species.iter().position(|&held| held == substance);
+        let routes: Vec<usize> = (0..self.routes.len())
+            .filter(|&route| kept[self.routes[route].source])
+            .collect();
+        let topology = Self {
+            species: species.len(),
+            routes: routes
+                .iter()
+                .filter_map(|&route| {
+                    let edge = self.routes[route];
+                    Some(Edge {
+                        source: place(edge.source)?,
+                        product: edge.product.and_then(place),
+                    })
+                })
+                .collect(),
+            occupants: self
+                .occupants
+                .iter()
+                .filter_map(|&held| place(held))
+                .collect(),
+            gauged: self.gauged,
+        };
+        Lens {
+            topology,
+            species,
+            routes,
+        }
+    }
+}
+
+impl Lens {
+    pub const fn topology(&self) -> &Topology {
+        &self.topology
+    }
+
+    /// A kept substance's index in the focused topology.
+    pub fn place(&self, substance: usize) -> Option<usize> {
+        self.species.iter().position(|&held| held == substance)
+    }
+
+    /// The same course, over the focused topology.
+    pub fn focus<R: Copy>(&self, course: &Course<R>) -> Course<R> {
+        let regimes = course
+            .regimes
+            .iter()
+            .map(|regime| Regime {
+                volume: self
+                    .species
+                    .iter()
+                    .map(|&held| regime.volume[held])
+                    .collect(),
+                shared: self
+                    .routes
+                    .iter()
+                    .map(|&held| regime.shared[held])
+                    .collect(),
+                private: self
+                    .routes
+                    .iter()
+                    .map(|&held| regime.private[held])
+                    .collect(),
+                ..*regime
+            })
+            .collect();
+        let events = course
+            .events
+            .iter()
+            .filter_map(|&(due, event)| {
+                let event = match event {
+                    Event::Dose {
+                        species,
+                        amount,
+                        rate,
+                    } => Event::Dose {
+                        species: self.place(species)?,
+                        amount,
+                        rate,
+                    },
+                    Event::Bolus { species, amount } => Event::Bolus {
+                        species: self.place(species)?,
+                        amount,
+                    },
+                    Event::Infusion { species, rate } => Event::Infusion {
+                        species: self.place(species)?,
+                        rate,
+                    },
+                    Event::Regime(index) => Event::Regime(index),
+                };
+                Some((due, event))
+            })
+            .collect();
+        Course {
+            start: course.start,
+            regimes,
+            events,
+        }
+    }
+}
+
 /// Coefficients held constant between events.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Regime<R> {

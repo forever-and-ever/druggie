@@ -1,1 +1,37 @@
 # Sources that are not themselves study files.
+
+[[source]]
+id = "mccusker2003"
+citation = "McCusker RR, Goldberger BA, Cone EJ. Caffeine content of specialty coffees. J Anal Toxicol. 2003;27(7):520-522."
+year = 2003
+doi = "10.1093/jat/27.7.520"
+pmid = "14607010"
+basis = "full_text"
+artifact = "84638cbee48bc7f8d31cd3e34c80a4b7052073626891c5e79192f2ab823b053c"
+
+[[source]]
+id = "mccusker2006"
+citation = "McCusker RR, Goldberger BA, Cone EJ. Caffeine content of energy drinks, carbonated sodas, and other beverages. J Anal Toxicol. 2006;30(2):112-114."
+year = 2006
+doi = "10.1093/jat/30.2.112"
+pmid = "16620542"
+basis = "full_text"
+artifact = "660572a3910323526b3fc5e186c9551e7e643d7c5222a418fe7383ee933d87c6"
+
+[[source]]
+id = "chin2008"
+citation = "Chin JM, Merves ML, Goldberger BA, Sampson-Cone A, Cone EJ. Caffeine content of brewed teas. J Anal Toxicol. 2008;32(8):702-704."
+year = 2008
+doi = "10.1093/jat/32.8.702"
+pmid = "19007524"
+basis = "abstract"
+artifact = "6fafa7af330326cc4e94cfe851d12e0f2214ed615744674c5fab753eeb06ce49"
+
+[[source]]
+id = "desbrow2007"
+citation = "Desbrow B, Hughes R, Leveritt M, Scheelings P. An examination of consumer exposure to caffeine from retail coffee outlets. Food Chem Toxicol. 2007;45(9):1588-1592."
+year = 2007
+doi = "10.1016/j.fct.2007.02.020"
+pmid = "17412475"
+basis = "abstract"
+artifact = "379ece2aeb58013b01b893d8a6dd928e8aa3aeefd4628e05331c70b3f39edf0f"

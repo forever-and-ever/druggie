@@ -1,0 +1,54 @@
+design = "Within-subject before and after: twelve heavy smokers phenotyped three times during a 14-day run-in and eight times over the 13 days after stopping abruptly."
+audit = "Read from the full text by the ledger's author, 2026-11-22: abstract and the summary table of estimated geometric means."
+note = "Clearance was not measured as dose over area. It was estimated from the plasma paraxanthine-to-caffeine ratio 6 h after each test dose, and the abstinent value is the fitted plateau of a monoexponential decay. Body weights are not entered; the reference weight stands in. The half-life of the decay, 38.6 h (27.4 to 54.4), is the ledger's prior for enzyme turnover and is not weighed again here."
+
+[source]
+id = "faber2004"
+citation = "Faber MS, Fuhr U. Time response of cytochrome P450 1A2 activity on cessation of heavy smoking. Clin Pharmacol Ther. 2004;76(2):178-184."
+year = 2004
+doi = "10.1016/j.clpt.2004.04.003"
+pmid = "15289794"
+basis = "full_text"
+artifact = "768e0342a5ef9ab8cac08f10bc113cd6efb0d3e77b995397ef55d2de17f4a7c5"
+
+[[arm]]
+id = "smokers"
+n = 12
+female = 4
+description = "Eight men and four women, all white, who smoked 20 or more cigarettes a day."
+
+[[protocol]]
+id = "smoking"
+arm = "smokers"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 148 }, by = { oral = { absorption = "solid" } } }]
+exposure = [{ factor = "smoking", level = "heavy" }]
+lead_h = 2000.0
+sampled_h = 24.0
+note = "The mean of three test doses during the run-in. The sampling span is the ledger's, for computing dose over area; the source sampled once, at 6 h."
+
+[[protocol]]
+id = "abstinent"
+arm = "smokers"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 148 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "The fitted plateau after cessation."
+
+[[finding]]
+protocol = "smoking"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { geometric_mean = 2.47, low = 2.03, high = 3.00 }
+role = "fit"
+at = "Abstract; Table II"
+quote = "from 2.47 mL · min−1 · kg−1 body weight ... Geometric mean 2.47 ... 95% CI based on log data 2.03–3.00"
+
+[[finding]]
+protocol = "abstinent"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { geometric_mean = 1.53, low = 1.24, high = 1.89 }
+role = "fit"
+at = "Abstract; Table II"
+quote = "weight (1.24-1.89 mL · min−1 · kg−1 body weight) ... Geometric mean 1.53 ... 95% CI based on log data 1.24–1.89"

@@ -4,7 +4,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use druggie_engine::{
-    kinetics::Topology,
+    kinetics::Lens,
     ledger::{
         Amount, AreaUnit, Arm, ClearanceUnit, ConcentrationUnit, Entrance as Door, Exposure,
         Finding, Implication, Ledger, Measure, Protocol, RatioUnit, Role, Sex, Spread, Statistic,
@@ -81,6 +81,28 @@ impl Observed {
                     n,
                 }
             }
+            Statistic::GeometricInterval {
+                geometric_mean,
+                low,
+                high,
+            } => {
+                // The interval's half-width on the log scale is the standard
+                // error times Student's quantile, here by the Cornish-Fisher
+                // expansion about the normal quantile.
+                let freedom = (n - 1.0).max(1.0);
+                let normal: f64 = 1.959_963_984_540_054;
+                let student = normal
+                    + (normal.powi(3) + normal) / (4.0 * freedom)
+                    + (5.0 * normal.powi(5) + 16.0 * normal.powi(3) + 3.0 * normal)
+                        / (96.0 * freedom * freedom);
+                let error = (high / low).ln() / (2.0 * student);
+                Self {
+                    centre: geometric_mean.ln(),
+                    skewed: false,
+                    variance: Some(error * error * n),
+                    n,
+                }
+            }
             Statistic::MeanRange { mean, .. } | Statistic::Mean { mean } => bare(mean, true),
             Statistic::MedianRange { median, .. } | Statistic::Median { median } => {
                 bare(median, false)
@@ -107,7 +129,7 @@ pub enum Gauge {
 #[derive(Debug)]
 pub struct Term {
     pub label: String,
-    /// The analyte's state index, labelled shadow included.
+    /// The analyte's substance index under the plan's lens.
     pub species: usize,
     pub gauge: Gauge,
     /// Multiplier from the model's units to the printed unit.
@@ -131,7 +153,8 @@ pub struct Plan {
     pub start: f64,
     pub episodes: Vec<Episode>,
     pub intakes: Vec<Intake<f64>>,
-    pub topology: Topology,
+    /// The substances the terms depend on, out of the model's topology.
+    pub lens: Lens,
     /// Ascending hours at which the course is read.
     pub grid: Vec<f64>,
     pub last_dose: f64,
@@ -452,6 +475,35 @@ fn plan(
         });
     }
 
+    let dosed: Vec<usize> = intakes
+        .iter()
+        .map(|intake| intake.substance + if intake.labelled { species } else { 0 })
+        .collect();
+    let wanted: Vec<usize> = terms
+        .iter()
+        .flat_map(|term| match term.gauge {
+            Gauge::Ratio { over, .. } => vec![term.species, over],
+            _ => vec![term.species],
+        })
+        .collect();
+    let lens = model
+        .topology(traced)
+        .clone()
+        .gauged()
+        .focused(&wanted, &dosed);
+    for term in &mut terms {
+        let place = |substance: usize| {
+            lens.place(substance).ok_or(Refusal {
+                subject: term.label.clone(),
+                reason: "reads a substance no dose of the protocol can form",
+            })
+        };
+        if let Gauge::Ratio { over, .. } = &mut term.gauge {
+            *over = place(*over)?;
+        }
+        term.species = place(term.species)?;
+    }
+
     Ok(Plan {
         label,
         study: study_index,
@@ -461,7 +513,7 @@ fn plan(
         start: (-protocol.lead_h).min(first_dose).min(0.0),
         episodes,
         intakes,
-        topology: model.topology(traced).clone().gauged(),
+        lens,
         terminal: terminal.map(|(from, to)| (position(from), position(to))),
         peak,
         grid,

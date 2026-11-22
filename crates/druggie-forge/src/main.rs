@@ -64,7 +64,7 @@ fn run() -> Result<(), Failure> {
             *coordinate = (0.5 * scale).ln();
         }
     }
-    start[density.discord_at()] = (0.5 * ledger.synthesis.discord.half_normal).ln();
+    start[model.keys().len()] = (0.5 * ledger.synthesis.discord.half_normal).ln();
     match command.as_str() {
         "probe" => probe(&density, &start),
         "strike" => strike(&ledger, &density, schedule, &start),
@@ -88,13 +88,13 @@ fn probe(density: &Density<'_>, start: &[f64]) -> Result<(), Failure> {
             .map(|plan| plan.terms.len())
             .sum::<usize>()
     );
-    for (index, plan) in evidence.plans.iter().enumerate() {
+    for (plan, reach) in evidence.plans.iter().zip(density.reach()) {
         println!(
-            "  {}: {} terms, {} grid times, {} relevant coordinates",
+            "  {}: {} terms, {} grid times, {} substances, {reach} relevant coordinates",
             plan.label,
             plan.terms.len(),
             plan.grid.len(),
-            density.relevant(index).len()
+            plan.lens.topology().species()
         );
     }
     let mut gradient = vec![0.0; start.len()];

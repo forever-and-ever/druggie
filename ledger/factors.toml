@@ -1,1 +1,18 @@
 # The census of Factors. A Factor enters only with an audited ruling.
+
+[[factor]]
+id = "smoking"
+name = "Tobacco smoking"
+class = "habit"
+glossary = "Smoking tobacco. Polycyclic aromatic hydrocarbons in the smoke, not nicotine, switch on the gene for CYP1A2, so the liver makes more of the enzyme. After the last cigarette the surplus decays over days."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full."
+
+[[factor.level]]
+id = "heavy"
+name = "20 or more cigarettes a day"
+
+[[factor.ruling]]
+on = "enzyme"
+verdict = { modelled = { effect = { heavy = { median = 1.5, fold = 2.5 } } } }
+because = "Induction is established, so the prior is centred above one; its width leaves the size to the studies. Twelve heavy smokers lost 36 % of their caffeine clearance within days of stopping."
+sources = ["faber2004"]

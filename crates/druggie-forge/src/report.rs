@@ -190,9 +190,8 @@ pub fn write(
     )?;
     writeln!(
         out,
-        "coordinates {} (model {}) studies {} arms {} plans {}",
+        "coordinates {} studies {} arms {} plans {}",
         density.dimension(),
-        model.keys().len(),
         density.evidence.studies.len(),
         density.evidence.arms,
         density.evidence.plans.len()
@@ -262,7 +261,7 @@ pub fn write(
     let (median, low, high) = summary(
         draws
             .iter()
-            .map(|draw| density.discord(draw[density.discord_at()]))
+            .map(|draw| density.discord(draw[model.keys().len()]))
             .collect(),
     );
     writeln!(out, "discord | {median:.4} [{low:.4}, {high:.4}]")?;
@@ -272,45 +271,56 @@ pub fn write(
         "\nterm | role | printed | posterior median [5 %, 95 %] | standardised miss"
     )?;
     let stride = (draws.len() / REPLAYED).max(1);
-    for plan in &density.evidence.plans {
-        let replays: Vec<_> = draws
-            .iter()
-            .step_by(stride)
-            .map(|draw| density.readings(plan, |index| draw[index]))
-            .collect();
-        for (slot, term) in plan.terms.iter().enumerate() {
-            let logs: Vec<f64> = replays
+    for study in density.studies() {
+        for (plan, place) in study {
+            let replays: Vec<_> = draws
                 .iter()
-                .map(|(readings, _)| readings[slot].value.ln())
+                .step_by(stride)
+                .map(|draw| density.rows(plan, place, |index| draw[index]))
                 .collect();
-            let centre = mean(&logs);
-            let scatter = mean(
-                &logs
-                    .iter()
-                    .map(|log| (log - centre).powi(2))
-                    .collect::<Vec<_>>(),
-            );
-            let noise = mean(
-                &replays
-                    .iter()
-                    .map(|(readings, discord)| {
-                        readings[slot].within / term.observed.n + discord * discord
-                    })
-                    .collect::<Vec<_>>(),
-            );
-            let (median, low, high) = summary(logs.iter().map(|log| log.exp()).collect());
-            writeln!(
-                out,
-                "{} | {} | {:.4} | {median:.4} [{low:.4}, {high:.4}] | {:+.2}",
-                term.label,
-                match term.role {
-                    Role::Fit => "fit",
-                    Role::Holdout => "holdout",
-                    Role::Context => "context",
-                },
-                term.observed.centre.exp(),
-                (term.observed.centre - centre) / (scatter + noise).sqrt()
-            )?;
+            for (slot, term) in plan.terms.iter().enumerate() {
+                let logs: Vec<f64> = replays.iter().map(|rows| rows[slot].0.value.ln()).collect();
+                let centre = mean(&logs);
+                let scatter = mean(
+                    &logs
+                        .iter()
+                        .map(|log| (log - centre).powi(2))
+                        .collect::<Vec<_>>(),
+                );
+                let noise = mean(
+                    &replays
+                        .iter()
+                        .map(|rows| {
+                            let row = &rows[slot].1;
+                            row.own
+                                + row
+                                    .loadings
+                                    .iter()
+                                    .map(|loading| loading * loading)
+                                    .sum::<f64>()
+                        })
+                        .collect::<Vec<_>>(),
+                );
+                let miss = mean(
+                    &replays
+                        .iter()
+                        .map(|rows| rows[slot].1.miss)
+                        .collect::<Vec<_>>(),
+                );
+                let (median, low, high) = summary(logs.iter().map(|log| log.exp()).collect());
+                writeln!(
+                    out,
+                    "{} | {} | {:.4} | {median:.4} [{low:.4}, {high:.4}] | {:+.2}",
+                    term.label,
+                    match term.role {
+                        Role::Fit => "fit",
+                        Role::Holdout => "holdout",
+                        Role::Context => "context",
+                    },
+                    term.observed.centre.exp(),
+                    miss / (scatter + noise).sqrt()
+                )?;
+            }
         }
     }
     Ok(out)

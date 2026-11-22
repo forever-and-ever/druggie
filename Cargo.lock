@@ -188,6 +188,7 @@ name = "druggie-engine"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rayon",
  "serde",
  "sha2",
  "toml",

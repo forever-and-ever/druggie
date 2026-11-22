@@ -357,6 +357,12 @@ pub enum Statistic {
         geometric_mean: f64,
         cv_percent: f64,
     },
+    /// A geometric mean with the 95 % confidence interval of that mean.
+    GeometricInterval {
+        geometric_mean: f64,
+        low: f64,
+        high: f64,
+    },
     MeanRange {
         mean: f64,
         min: f64,
@@ -387,6 +393,11 @@ impl Statistic {
                 geometric_mean,
                 cv_percent,
             } => positive(geometric_mean) && spread(cv_percent),
+            Self::GeometricInterval {
+                geometric_mean,
+                low,
+                high,
+            } => positive(low) && low < geometric_mean && geometric_mean < high,
             Self::MeanRange { mean, min, max } => positive(min) && min <= mean && mean <= max,
             Self::MedianRange { median, min, max } => {
                 positive(min) && min <= median && median <= max

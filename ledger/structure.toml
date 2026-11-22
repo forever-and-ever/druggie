@@ -13,16 +13,19 @@ name = "CYP1A2"
 glossary = "Cytochrome P450 1A2: the liver enzyme that carries most caffeine metabolism. How much of it a person has differs several-fold between people and moves with smoking, hormones and medicines."
 occupant = "caffeine"
 half_occupancy = { median = 30.0, fold = 6.0 }
-turnover_half_life = { median = 36.0, fold = 2.5 }
+turnover_half_life = { median = 38.6, fold = 1.41 }
 because = """
 Caffeine competes with itself for the enzyme: the more of it in plasma, the \
 smaller the fraction each molecule gets, so clearance falls as intake rises. \
 The half-occupancy concentration is the total plasma caffeine, in micromoles \
 per litre, at which enzyme-carried flux is halved. The prior is weakly \
 informative: it spans concentrations from a single cup to heavy daily use. \
-Turnover is how fast the amount of enzyme follows a changed setting, such as \
-stopping smoking; the prior says a day or two, give or take a factor of 2.5.\
+Turnover is how fast the amount of enzyme follows a changed setting. Its \
+prior is the one direct human measurement: after twelve heavy smokers stopped, \
+their CYP1A2 activity fell towards its new level with a half-life of 38.6 h \
+(95 % interval 27.4 to 54.4).\
 """
+sources = ["faber2004"]
 
 [size.clearance]
 descriptor = "weight"

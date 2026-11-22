@@ -8,7 +8,7 @@ use std::{
 };
 
 use nuts_rs::{
-    Chain, CpuLogpFunc, CpuMath, CpuMathError, DiagNutsSettings, HasDims, LogpError, Settings,
+    Chain, CpuLogpFunc, CpuMath, CpuMathError, HasDims, LogpError, LowRankNutsSettings, Settings,
     rand::{Rng, RngExt, SeedableRng, rngs::StdRng},
 };
 
@@ -92,12 +92,14 @@ fn chain(
     index: u64,
     start: &[f64],
 ) -> Result<Run, Failure> {
-    let settings = DiagNutsSettings {
+    // Study offsets and population medians trade against each other along
+    // ridges no diagonal metric follows; the low-rank metric learns them.
+    let settings = LowRankNutsSettings {
         num_tune: schedule.tune,
         num_draws: schedule.draws,
         maxdepth: schedule.depth,
         seed: schedule.seed,
-        ..DiagNutsSettings::default()
+        ..LowRankNutsSettings::default()
     };
     let mut rng = StdRng::seed_from_u64(schedule.seed.wrapping_add(index));
     let start: Vec<f64> = start
@@ -114,6 +116,12 @@ fn chain(
     for turn in 0..schedule.tune + schedule.draws {
         let (draw, progress) = sampler.draw()?;
         run.gradients += progress.num_steps;
+        if turn % 100 == 0 {
+            eprintln!(
+                "chain {index} turn {turn}: step {:.4}, {} leapfrogs",
+                progress.step_size, progress.num_steps
+            );
+        }
         if turn >= schedule.tune {
             run.divergences += u64::from(progress.diverging);
             run.chains[0].push(draw);

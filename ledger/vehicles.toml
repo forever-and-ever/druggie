@@ -1,1 +1,81 @@
-# What a subject ingests, and what it carries.
+# What a subject ingests, and what it carries. Content priors come from
+# surveys of products as sold; the spread between products of a kind is a
+# property of the vehicle, the spread between servings of one product a
+# property of each serving.
+
+[[vehicle]]
+id = "coffee-brewed"
+name = "Brewed coffee"
+absorption = "solution"
+serving = { noun = "cup (240 mL)", usual = 1.0, step = 0.5 }
+content = [{ substance = "caffeine", milligrams = { median = 94.0, fold = 1.45 }, serving_deviation = 0.31 }]
+because = "Coffee-shop brewed coffees measured 188 mg (SD 36) per 16-ounce cup, halved here for a 240 mL cup; the fold spans that between-coffee spread. One coffee bought at one shop on six consecutive days ran from 259 to 564 mg, which sets the spread between servings: the sixfold range of six draws is about two and a half standard deviations of the logarithm."
+sources = ["mccusker2003"]
+
+[[vehicle]]
+id = "espresso"
+name = "Espresso"
+absorption = "solution"
+serving = { noun = "shot", usual = 1.0, step = 1.0 }
+content = [{ substance = "caffeine", milligrams = { median = 100.0, fold = 2.0 } }]
+because = "Ninety-seven espressos bought at retail measured 106 mg (SD 38) per serve, ranging from 25 to 214 mg. Read as log-normal that is a median near 100 mg and a twofold 95 % range. The survey cannot separate one outlet's day-to-day variation from the difference between outlets; all of it is assigned to the product."
+sources = ["desbrow2007"]
+
+[[vehicle]]
+id = "tea"
+name = "Tea, brewed"
+absorption = "solution"
+serving = { noun = "cup (180-240 mL)", usual = 1.0, step = 0.5 }
+content = [{ substance = "caffeine", milligrams = { median = 29.0, fold = 2.1 } }]
+because = "Twenty commercial white, green and black teas brewed under varied conditions held 14 to 61 mg per 6- or 8-ounce serving, with no trend by variety. The prior takes that range as the central 95 %. Tea's theobromine and theophylline were not measured there and are not entered."
+sources = ["chin2008"]
+
+[[vehicle]]
+id = "soda"
+name = "Caffeinated soda"
+absorption = "solution"
+serving = { noun = "can (355 mL)", usual = 1.0, step = 0.5 }
+content = [{ substance = "caffeine", milligrams = { median = 32.0, fold = 1.77 }, serving_deviation = 0.066 }]
+because = "Thirteen caffeinated sodas measured 18.0 to 48.2 mg per 12-ounce serving; their geometric mean is 32 mg and the standard deviation of their logarithms 0.29. Nine fountain servings of one cola varied by 6.6 %, which sets the spread between servings."
+sources = ["mccusker2006"]
+
+[[vehicle]]
+id = "energy-drink"
+name = "Energy drink"
+absorption = "solution"
+serving = { noun = "can (250 mL)", usual = 1.0, step = 0.5 }
+content = [{ substance = "caffeine", milligrams = { median = 60.0, fold = 1.83 } }]
+because = "Eight caffeinated energy drinks sold in 8.3- or 8.4-ounce cans measured 33.3 to 76.7 mg; their geometric mean is 60 mg and the standard deviation of their logarithms 0.31. A can that prints its caffeine content is better entered as caffeine by the milligram."
+sources = ["mccusker2006"]
+
+[[vehicle]]
+id = "caffeine"
+name = "Caffeine, by the milligram"
+absorption = "solid"
+serving = { noun = "mg", usual = 200.0, step = 50.0 }
+content = [{ substance = "caffeine", milligrams = { exactly = 1.0 } }]
+because = "A tablet, capsule or labelled product whose caffeine content is printed. The printed amount is taken as exact."
+
+[[vehicle]]
+id = "paraxanthine"
+name = "Paraxanthine, by the milligram"
+absorption = "solid"
+serving = { noun = "mg", usual = 100.0, step = 50.0 }
+content = [{ substance = "paraxanthine", milligrams = { exactly = 1.0 } }]
+because = "A supplement whose paraxanthine content is printed. The printed amount is taken as exact."
+
+[[vehicle]]
+id = "theobromine"
+name = "Theobromine, by the milligram"
+absorption = "solid"
+serving = { noun = "mg", usual = 250.0, step = 50.0 }
+content = [{ substance = "theobromine", milligrams = { exactly = 1.0 } }]
+because = "A supplement whose theobromine content is printed. The printed amount is taken as exact."
+
+[[vehicle]]
+id = "theophylline"
+name = "Theophylline, by the milligram"
+absorption = "solid"
+serving = { noun = "mg", usual = 200.0, step = 50.0 }
+content = [{ substance = "theophylline", milligrams = { exactly = 1.0 } }]
+because = "An immediate-release theophylline tablet. The printed amount is taken as exact. Slow-release tablets are absorbed over many hours and are not represented."
