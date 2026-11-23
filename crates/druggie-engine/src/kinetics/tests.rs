@@ -6,6 +6,7 @@ const TIGHT: Stepping = Stepping::Adaptive {
     relative: 1e-10,
     absolute: 1e-10,
     longest: 4.0,
+    most: u32::MAX,
 };
 
 fn regime<R: Real>(volume: &[f64], shared: &[f64], private: &[f64]) -> Regime<R> {
@@ -17,7 +18,7 @@ fn regime<R: Real>(volume: &[f64], shared: &[f64], private: &[f64]) -> Regime<R>
         occupancy: R::ZERO,
         turnover: R::lift(0.018),
         target: R::ONE,
-        relief: R::ONE,
+        catalysis: R::ONE,
         inactivation: R::ZERO,
     }
 }
@@ -75,6 +76,7 @@ fn an_absorbed_parent_and_its_metabolite_follow_the_triexponential_chain() {
     let absorption = 3.1;
     let doses = [(0.0, 515.0), (30.0, 260.0)];
     let course = Course {
+        enzyme: 1.0,
         start: 0.0,
         regimes: vec![regime::<f64>(
             &[parent_volume, metabolite_volume],
@@ -145,6 +147,7 @@ fn occupancy_slows_clearance_as_the_integrated_saturable_law_requires() {
     let (volume, clearance, half_occupancy) = (40.0, 6.0, 55.0_f64);
     let initial = 4000.0;
     let course = Course {
+        enzyme: 1.0,
         start: 0.0,
         regimes: vec![Regime {
             occupancy: half_occupancy.recip(),
@@ -182,6 +185,7 @@ fn the_enzyme_relaxes_to_its_new_poise_at_the_combined_loss_rate() {
     };
     let (turnover, loss) = (0.018, 0.018 + 0.05);
     let course = Course {
+        enzyme: 1.0,
         start: -10.0,
         regimes: vec![rested, driven],
         events: vec![(0.0, Event::Regime(1))],
@@ -214,6 +218,7 @@ fn saturable<R: Real>(clearance: R, half_occupancy: R, amount: R) -> (Topology, 
         &[0],
     );
     let course = Course {
+        enzyme: R::ONE,
         start: 0.0,
         regimes: vec![Regime {
             shared: vec![clearance, R::lift(1.5)],
@@ -313,6 +318,7 @@ fn readings_between_steps_converge_at_fifth_order() {
         &[0],
     );
     let course = Course {
+        enzyme: 1.0,
         start: 0.0,
         regimes: vec![regime::<f64>(&[1.0], &[0.0], &[1.0])],
         events: vec![(
@@ -374,6 +380,7 @@ proptest! {
         events.sort_by(|left, right| left.0.total_cmp(&right.0));
         let given: f64 = inputs.iter().map(|input| input.2).sum();
         let course = Course {
+            enzyme: 1.0,
             start: 0.0,
             regimes: vec![Regime {
                 occupancy: half_occupancy.recip(),
@@ -381,7 +388,7 @@ proptest! {
             }],
             events,
         };
-        let stepping = Stepping::Adaptive { relative: 1e-7, absolute: 1e-7, longest: 2.0 };
+        let stepping = Stepping::Adaptive { relative: 1e-7, absolute: 1e-7, longest: 2.0, most: u32::MAX };
         let states = trace(&topology, &course, &[45.0, 90.0], stepping);
         for state in states {
             let enzyme = topology.enzyme();

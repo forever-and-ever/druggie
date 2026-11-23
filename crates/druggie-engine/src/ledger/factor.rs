@@ -91,10 +91,12 @@ pub struct Ruling {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
-    /// The activity the shared enzyme settles at; reached through turnover.
-    Enzyme,
-    /// Shared flux, at once and for as long as the Factor holds.
-    Relief,
+    /// How much of the shared enzyme the body keeps: the level its activity
+    /// settles at, reached through turnover.
+    Abundance,
+    /// How fast the shared enzyme works: its flux, at once and for as long
+    /// as the Factor holds.
+    Catalysis,
     /// Clearance the shared enzyme does not carry, other than renal.
     Private,
     /// Renal excretion of unchanged substance.

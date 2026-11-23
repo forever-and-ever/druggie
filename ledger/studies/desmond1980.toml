@@ -1,0 +1,99 @@
+design = "Parallel groups given one oral dose after an overnight fast: fifteen healthy men and ten men with cirrhosis."
+audit = "Read from the full text by the ledger's author, 2026-11-22: abstract, methods, Table 1 of the patients and Table 2 of the kinetics."
+note = "Two of the ten patients, the most gravely ill, still held caffeine after three days without it and scarcely cleared the test dose in 48 h. The source leaves them out of its means, so the cirrhotic arm is the other eight and understates severe disease; its mean age and weight are computed from those eight rows of Table 1. Four of the ten patients and two of the fifteen controls smoked, amounts unstated; they are entered at the heavier level, the commoner habit of the period. The controls' weights are not printed and the reference weight stands in. The volume restates clearance and half-life and is kept as context."
+
+[source]
+id = "desmond1980"
+citation = "Desmond PV, Patwardhan RV, Johnson RF, Schenker S. Impaired elimination of caffeine in cirrhosis. Dig Dis Sci. 1980;25(3):193-197."
+year = 1980
+doi = "10.1007/bf01308138"
+pmid = "7371463"
+basis = "full_text"
+artifact = "64e6d2ce0fc53164e0099177b49a75a499beb785dc59c68d926536605dd30862"
+
+[[arm]]
+id = "controls"
+n = 15
+female = 0
+age_years = { min = 18, max = 71 }
+exposure = [{ factor = "smoking", level = "heavy", share = 0.1333 }]
+description = "Healthy men with a normal history, examination and blood chemistry; two smoked."
+
+[[arm]]
+id = "cirrhotics"
+n = 8
+female = 0
+age_years = { mean = 49.6, min = 42, max = 60 }
+weight_kg = { mean = 71.5, min = 48, max = 84 }
+exposure = [{ factor = "cirrhosis", level = "established" }, { factor = "smoking", level = "heavy", share = 0.4 }]
+description = "Men with alcoholic or postnecrotic cirrhosis, most with ascites and several on diuretics; the eight of ten whose caffeine fell measurably."
+
+[[protocol]]
+id = "healthy"
+arm = "controls"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 48.0
+note = "A capsule with 150 mL of water after an overnight fast and three days without caffeine; half-lives from the samples of 1 to 48 h."
+
+[[protocol]]
+id = "cirrhotic"
+arm = "cirrhotics"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 48.0
+note = "As for the controls."
+
+[[finding]]
+protocol = "healthy"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 1.4, sd = 0.5 }
+role = "fit"
+at = "Abstract; Table 2"
+quote = "1.4 +- 0.5 ml/min/kg"
+
+[[finding]]
+protocol = "cirrhotic"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 0.9, sd = 0.3 }
+role = "fit"
+at = "Abstract; Table 2"
+quote = "0.9 +- 0.3 ml/min/kg"
+
+[[finding]]
+protocol = "healthy"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 5.2, sd = 2.4 }
+role = "fit"
+at = "Abstract"
+quote = "5.2 +/- 2.4 hr (mean +/- SD) in controls to 6.1 +/- 1.9 hr"
+
+[[finding]]
+protocol = "cirrhotic"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 6.1, sd = 1.9 }
+role = "fit"
+at = "Abstract"
+quote = "5.2 +/- 2.4 hr (mean +/- SD) in controls to 6.1 +/- 1.9 hr"
+
+[[finding]]
+protocol = "healthy"
+analyte = "caffeine"
+measure = { volume = "L/kg" }
+statistic = { mean = 0.54, sd = 0.17 }
+role = "context"
+at = "Table 2"
+quote = "Vd(area) (liters/kg) 0.54 ± 0.17 0.47 ± 0.16"
+
+[[finding]]
+protocol = "cirrhotic"
+analyte = "caffeine"
+measure = { volume = "L/kg" }
+statistic = { mean = 0.47, sd = 0.16 }
+role = "context"
+at = "Table 2"
+quote = "Vd(area) (liters/kg) 0.54 ± 0.17 0.47 ± 0.16"

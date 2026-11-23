@@ -19,7 +19,7 @@ use std::fmt::{self, Display, Formatter};
 
 pub use factor::{Channel, Class, Factor, Implication, Level, Ruling, Verdict};
 pub use name::{Entry, Name, Table};
-pub use prior::{Deviation, Fraction, Positive};
+pub use prior::{Deviation, Exponent, Fraction, Positive};
 pub use structure::{
     Absorption, Allometry, Descriptor, Enzyme, Modifier, Reference, Route, Sex, Size, Substance,
     Synthesis, Variability,
@@ -139,8 +139,14 @@ pub enum Domain {
     Scope,
 }
 
-/// SHA-256 over the leaves that decide a posterior: the structure, the factors
-/// and the studies. A posterior forged under one seal is void under another.
+/// The revision of the kinetics, the model and the forge's likelihood. Raise
+/// it with any change to them that changes what a posterior means: the seal
+/// covers it, so every posterior forged before turns stale.
+const SYNTHESIS: &[u8] = b"synthesis/2";
+
+/// SHA-256 over what decides a posterior: the structure, the factors, the
+/// studies, and the revision of the synthesis. A posterior forged under one
+/// seal is void under another.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Seal([u8; 32]);
 
@@ -155,6 +161,7 @@ impl Seal {
 
     fn strike(leaves: &[(&str, &str)]) -> Self {
         let mut hasher = Sha256::new();
+        hasher.update(SYNTHESIS);
         for (path, text) in leaves {
             if *path == STRUCTURE || *path == FACTORS || path.starts_with(STUDIES) {
                 hasher.update((path.len() as u64).to_le_bytes());

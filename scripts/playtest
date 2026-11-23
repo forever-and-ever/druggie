@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Launch Druggie on a private display and capture what it shows.
+#
+#   scripts/playtest OUT_DIR [SECONDS] [CASEBOOK] [XDOTOOL]
+#
+# OUT_DIR receives app.log and screen.png, and keeps the private XDG roots
+# under OUT_DIR/xdg between runs. CASEBOOK, when given, replaces the private
+# casebook before launch. XDOTOOL, when given, is one string of xdotool
+# arguments run two seconds before the capture, such as
+# "mousemove 210 57 click 1" to open the Ledger.
+set -euo pipefail
+
+out=$(realpath -m "${1:?usage: scripts/playtest OUT_DIR [SECONDS] [CASEBOOK] [XDOTOOL]}")
+seconds=${2:-6}
+casebook=${3:-}
+act=${4:-}
+skill=$(readlink -f "${CODEX_HOME:-$HOME/.codex}/skills/x11-gui-testing")
+binary=$(cargo build -p druggie --message-format=json |
+  jq -r 'select(.executable != null and .target.name == "druggie") | .executable' | tail -n 1)
+mkdir -p "$out"
+
+"$skill/scripts/isolated-x11" --wgpu --xdg-root "$out/xdg" -- bash -c '
+  set -euo pipefail
+  binary=$1 out=$2 seconds=$3 casebook=$4 act=$5
+  if [[ -n $casebook ]]; then
+    install -D "$casebook" "$XDG_DATA_HOME/druggie/casebook.toml"
+  fi
+  "$binary" >"$out/app.log" 2>&1 &
+  app=$!
+  trap "kill $app 2>/dev/null || true; wait $app 2>/dev/null || true" EXIT
+  sleep "$seconds"
+  if [[ -n $act ]]; then
+    # shellcheck disable=SC2086
+    xdotool $act
+    sleep 2
+  fi
+  import -window root "$out/screen.png"
+' playtest "$binary" "$out" "$seconds" "$casebook" "$act"

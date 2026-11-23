@@ -1,0 +1,70 @@
+design = "Randomised crossover in eight volunteers: one oral dose alone, and one on the eighth day of fluvoxamine."
+audit = "Read from the abstract by the ledger's author, 2026-11-22; the full text was not obtained."
+note = "Only medians are printed. The subjects' sexes and weights, the dose form and the sampling span are not in the abstract: an even mix, the reference weight, a solid form and 48 h are entered. The abstract also prints caffeine's partial clearances by each demethylation, which the ledger cannot yet weigh: to paraxanthine 46 falling to 9 mL/min, to theobromine 21 to 9, to theophylline 14 to 6."
+
+[source]
+id = "jeppesen1996"
+citation = "Jeppesen U, Loft S, Poulsen HE, Brøsen K. A fluvoxamine-caffeine interaction study. Pharmacogenetics. 1996;6(3):213-222."
+year = 1996
+doi = "10.1097/00008571-199606000-00003"
+pmid = "8807660"
+basis = "abstract"
+artifact = "25f3a61b0b2cfe48226cbebeff8cf6f1e3ac55f526067cb89cc0e27acf5ad9ac"
+
+[[arm]]
+id = "volunteers"
+n = 8
+description = "Eight healthy volunteers."
+
+[[protocol]]
+id = "alone"
+arm = "volunteers"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 200 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 48.0
+
+[[protocol]]
+id = "blocked"
+arm = "volunteers"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 200 }, by = { oral = { absorption = "solid" } } }]
+exposure = [{ factor = "fluvoxamine", level = "daily-100" }]
+lead_h = 168.0
+sampled_h = 48.0
+note = "On the eighth day of fluvoxamine: 50 mg a day for four days, then 100 mg a day."
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { median = 107 }
+role = "fit"
+at = "Abstract"
+quote = "the median of the total clearance of caffeine decreased from 107 ml min-1 to 21 ml min-1 and the half-life increased from 5 to 31 h"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { median = 21 }
+role = "fit"
+at = "Abstract"
+quote = "the median of the total clearance of caffeine decreased from 107 ml min-1 to 21 ml min-1 and the half-life increased from 5 to 31 h"
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { median = 5 }
+role = "fit"
+at = "Abstract"
+quote = "the median of the total clearance of caffeine decreased from 107 ml min-1 to 21 ml min-1 and the half-life increased from 5 to 31 h"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { median = 31 }
+role = "fit"
+at = "Abstract"
+quote = "the median of the total clearance of caffeine decreased from 107 ml min-1 to 21 ml min-1 and the half-life increased from 5 to 31 h"

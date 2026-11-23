@@ -10,29 +10,33 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 - LLM research at authoring time only; shipped app deterministic and offline.
 - UI hews to the design language. New primitives are flagged to the owner first.
 - Graph style: glowing radar/CRT display, bold Tron-like traces, many dashed lines, subtle shader work on desktop only; water drops over the graph become CRT static.
-- Standing consultant: `/root/pk_consultant` (`gpt-6.2-astra`, max). Memo 01 stashed in `.consult/`.
+- Standing consultant: `/root/pk_consultant`. Memo 01 stashed in `.consult/`.
 
 ## Decisions
 
-- Nouns: Substance, Vehicle, Intake, Subject, Factor (Interaction = Factor that is a substance), Route, Enzyme, Ledger, Source, Finding, Ruling, Twin, Ensemble, Casebook (the subject's persisted record), Scope (the graph instrument), Trace, Reticle. Amount in body (mg) ≠ plasma concentration (mg/L).
-- Model: identified fluxes. Reference clearance and route shares per substance; one shared CYP1A2 latent with turnover; one effective occupancy term in caffeine; molar amounts; one compartment per xanthine; first-order absorption, no lag.
-- One model implementation generic over the scalar: `f64`, forward-mode `Dual` (synthesis gradients), SIMD `Lanes` (runtime ensemble).
-- Synthesis offline in Rust (`druggie-forge`): joint model, exact summary-statistic likelihoods, NUTS; artifact = joint posterior draws bound to the ledger hash.
-- Runtime: scrambled-Sobol ensemble with stable keys, preview then refine, nested variance attribution θ → person → occasion → intake, observation reweighting.
-- Unsupported physiology is unavailable; unstudied Factor stacks are drawn as extrapolations, visibly distinct.
-- Ruling verdicts: modelled, null (with materiality margin), inconclusive, unquantified, unstudied.
-- PK-DB (Grzegorzewski 2022) is an index to sources, never independent evidence.
-- Phosphor: proposed Brass Poolrooms water optics law for the Scope (question sent to owner).
-
-## Plan
-
-1. Engine core: scalar, quantities, network, integrator, analytic validation.
-2. Ledger schema and loader; first cited entries; literature census into `references/` and `ledger/`.
-3. Synthesis: predictors for study protocols, likelihoods, NUTS, diagnostics, artifact.
-4. Runtime ensemble, attribution, worker.
-5. GUI: Casebook editing, Scope, dossier browser; then Phosphor in Brass Poolrooms.
-6. Acceptance stories, docs, line registration (`../line.toml`, `../AGENTS.md`, `../.gitignore`), Foundry contract.
+- Nouns: Substance, Vehicle, Intake, Subject, Factor, Level, Ruling, Route, Enzyme, Ledger, Source, Finding, Twin, Ensemble, Casebook, Scope, Trace, Reticle. Amount in body (mg) ≠ plasma concentration (mg/L).
+- Channels a Factor may act on: abundance (how much enzyme; settles over days), catalysis (how fast it works; at once), private, renal, volume, absorption.
+- Model and inference: `docs/model.md`. Rules of evidence: `docs/ledger.md`.
+- The enzyme's value at the start of a course is the closed-form relaxation through every dated Factor before it; nothing before the first intake is integrated.
+- Study-level offsets are integrated out in clearance (cohort) and in volume (build); at run time both belong to the person.
+- A course too stiff to finish within its step allowance reads as not-a-number, which the sampler takes as a rejected proposal.
+- Survey coefficients (Tantcheva-Poór 1999) enter as priors on effects, never as findings; the assumption is declared in the ledger.
+- Saliva: half-lives are fitted, clearances and volumes are context.
+- PK-DB is an index to sources, never independent evidence.
+- Phosphor: proposed Brass Poolrooms water optics law for the Scope. Unanswered by the owner; note filed against Brass Poolrooms (`phosphor-water-optics`). Until then the Scope paints its own glass.
 
 ## State
 
-- Scaffold: workspace, contract crate, gate files. No GUI yet.
+- Engine, forge, ledger (13 fitted studies, 8 Factors, 9 Vehicles, 21 assumptions), posterior, application: built and gated.
+- Consultant memo 02 (`.consult/memo-02.md`) audited the likelihood. Taken: subjects per statistic, medians, bare means, the bluntness of moment conversion, visit-level sharing of drift and haste, shared degrees of freedom for tied dispersions, sceptical priors where a trial is fitted, coffee habit unmodelled, two sampling spans corrected at the source. Declared and deferred: the rest of its list, under Open.
+- Verified by eye in a hermetic X session (`scripts/playtest`): Scope and Ledger render; no pointer or keyboard story is automated.
+- Corpus: 132 works catalogued under `references/`, 18 cited, 114 candidates not yet weighed.
+
+## Open
+
+- No acceptance crate and no Foundry proofs beyond source; `foundry.toml` claims only what exists.
+- Not registered in the outward portfolio; no remote.
+- New primitives awaiting the owner: Scope/Trace/Reticle, the phosphor palette, a time-of-day entry (two number inputs today), the budget bar.
+- Evidence still to weigh: quinolones, alcohol, pregnancy (out of scope, anticipated), mexiletine, hormone replacement, the 114 catalogued candidates; one withheld study to check the fit.
+- The ledger cannot yet weigh partial clearances (Jeppesen 1996) or a survey coefficient with its interval.
+- From memo 02: weigh survey coefficients as predicted contrasts; a replicate likelihood for within-person drift (Broughton's placebo visits); drift per day and product per batch at run time; reproduce each source's estimator on its own sampling grid; withhold complete cohorts and test coverage; check the frozen leans against subject-level integration.

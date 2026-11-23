@@ -1,5 +1,6 @@
 [workspace]
 members = [
+  "crates/druggie",
   "crates/druggie-contract",
   "crates/druggie-engine",
   "crates/druggie-forge",
@@ -13,8 +14,13 @@ rust-version = "1.99.0"
 version = "0.1.0"
 
 [workspace.dependencies]
+anyhow = "1.0.104"
+brass_poolrooms = "0.16.3"
 druggie-contract = { path = "crates/druggie-contract" }
 druggie-engine = { path = "crates/druggie-engine" }
+egui = { version = "=0.36.1", default-features = false }
+eternalist-apps = "0.14.0"
+jiff = { version = "1.0.2", features = ["serde"] }
 nuts-rs = { version = "0.19.1", default-features = false }
 proptest = "1.11.0"
 rayon = "1.11.0"

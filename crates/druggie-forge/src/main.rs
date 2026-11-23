@@ -57,17 +57,22 @@ fn run() -> Result<(), Failure> {
     let ledger = Ledger::embedded()?;
     let model = Model::compile(&ledger);
     let evidence = Evidence::gather(&ledger, &model)?;
-    let density = Density::new(&model, &evidence, ledger.synthesis.discord.half_normal);
-    let mut start = vec![0.0; density.dimension()];
+    let mut start = vec![0.0; model.keys().len() + 1];
     for (law, coordinate) in model.laws().iter().zip(&mut start) {
         if let Law::HalfNormal { scale } = law {
             *coordinate = (0.5 * scale).ln();
         }
     }
     start[model.keys().len()] = (0.5 * ledger.synthesis.discord.half_normal).ln();
+    let mut density = Density::new(
+        &model,
+        &evidence,
+        ledger.synthesis.discord.half_normal,
+        &start,
+    );
     match command.as_str() {
         "probe" => probe(&density, &start),
-        "strike" => strike(&ledger, &density, schedule, &start),
+        "strike" => strike(&ledger, &mut density, schedule, &start),
         _ => Err(USAGE.into()),
     }
 }
@@ -130,14 +135,38 @@ fn probe(density: &Density<'_>, start: &[f64]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// A short run to find where the posterior lies, so the leans can be taken
+/// there.
+const PILOT: Schedule = Schedule {
+    chains: 2,
+    tune: 300,
+    draws: 200,
+    depth: 8,
+    seed: 0,
+};
+
 fn strike(
     ledger: &Ledger,
-    density: &Density<'_>,
+    density: &mut Density<'_>,
     schedule: Schedule,
     start: &[f64],
 ) -> Result<(), Failure> {
     let began = Instant::now();
-    let run = sample(density, schedule, start)?;
+    let pilot = sample(
+        density,
+        Schedule {
+            seed: schedule.seed,
+            ..PILOT
+        },
+        start,
+    )?;
+    let found: Vec<&[f64]> = pilot.chains.iter().flatten().map(|draw| &**draw).collect();
+    #[expect(clippy::cast_precision_loss, reason = "a draw count is far below 2^52")]
+    let centre: Vec<f64> = (0..start.len())
+        .map(|index| found.iter().map(|draw| draw[index]).sum::<f64>() / found.len() as f64)
+        .collect();
+    density.linearise(&centre);
+    let run = sample(density, schedule, &centre)?;
     let coordinates = density.model.keys().len();
     #[expect(
         clippy::cast_possible_truncation,

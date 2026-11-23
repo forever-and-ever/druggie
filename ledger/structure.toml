@@ -6,7 +6,6 @@
 sex = "male"
 age_years = 30.0
 weight_kg = 70.0
-height_cm = 176.0
 
 [enzyme]
 name = "CYP1A2"
@@ -29,21 +28,26 @@ sources = ["faber2004"]
 
 [size.clearance]
 descriptor = "weight"
-exponent = 0.75
-because = "Clearance is scaled by body weight to the three-quarter power, the allometric convention for metabolic rates. A convention, not a caffeine-specific finding."
+exponent = { mean = 0.75, sd = 0.25 }
+because = "Clearance is taken to follow a power of body weight. The prior is centred on three quarters: the allometric convention for metabolic rates, and also what a survey of 786 adults found, their clearance per kilogram falling by 1 % for each unit of body-mass index, which at an index of 25 is a power of 0.75. It is left wide, because sixteen obese adults of 110 kg cleared caffeine barely faster than twenty-three of 64 kg."
+sources = ["tantcheva1999", "abernethy1985a"]
 
 [size.volume]
 descriptor = "weight"
-exponent = 1.0
-because = "Methylxanthines spread through body water, which in adults of ordinary build rises in proportion to weight."
+exponent = { mean = 1.0, sd = 0.25 }
+because = "Methylxanthines spread through body water, which in adults of ordinary build rises in proportion to weight. Fat adds weight and little water, so the power is left for the studies to settle."
+sources = ["abernethy1985a"]
 
 [variability]
 enzyme = { half_normal = 0.8 }
 private = { half_normal = 0.5 }
 volume = { half_normal = 0.3 }
 occasion = { half_normal = 0.8 }
-wander = { half_normal = 0.25 }
+wander = { half_normal = 0.12 }
 cohort = { half_normal = 0.3 }
+build = { half_normal = 0.2 }
+because = "Each prior is weakly informative but one. How far one person's clearance strays from occasion to occasion has been measured: five volunteers given caffeine on three occasions without a drug cleared it with a within-person spread of 0.10, computed by the ledger's author from the individual values of Table 1, and four healthy men studied twice varied by less than 10 % from their own mean. The prior on that spread is set by those."
+sources = ["broughton1981", "desmond1980"]
 
 [synthesis]
 discord = { half_normal = 0.15 }

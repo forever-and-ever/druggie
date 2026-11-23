@@ -5,11 +5,11 @@
 //! coordinate but a spread is standard normal, so a posterior is sampled and
 //! stored in the space where the prior is a unit ball.
 
-use std::iter;
+use std::{f64::consts::LN_2, iter};
 
 use crate::{
     kinetics::{Course, Edge, Event, Regime, Topology},
-    ledger::{Channel, Deviation, Fraction, Ledger, Positive, Verdict},
+    ledger::{Channel, Deviation, Exponent, Fraction, Ledger, Positive, Verdict},
     scalar::Real,
 };
 
@@ -29,6 +29,10 @@ pub enum Key {
     Turnover,
     Absorption(usize),
     Fed,
+    /// The power of weight over the reference weight that clearance follows.
+    ClearanceExponent,
+    /// The power of weight over the reference weight that volume follows.
+    VolumeExponent,
     Spread(Latent),
     /// An effect, by its position in [`Model::effects`].
     Effect(usize),
@@ -43,6 +47,7 @@ pub enum Latent {
     Occasion,
     Wander,
     Cohort,
+    Build,
 }
 
 /// How a coordinate becomes the quantity it stands for.
@@ -52,6 +57,8 @@ pub enum Law {
     LogNormal { median: f64, deviation: f64 },
     /// `logistic(centre + deviation × z)` with `z` standard normal.
     LogitNormal { centre: f64, deviation: f64 },
+    /// `mean + deviation × z` with `z` standard normal.
+    Normal { mean: f64, deviation: f64 },
     /// `exp(u)`, half-normal with `scale` on the natural scale.
     HalfNormal { scale: f64 },
 }
@@ -65,6 +72,7 @@ impl Law {
             Self::LogitNormal { centre, deviation } => {
                 R::ONE / (R::ONE + (-(coordinate.scale(deviation) + R::lift(centre))).exp())
             }
+            Self::Normal { mean, deviation } => coordinate.scale(deviation) + R::lift(mean),
             Self::HalfNormal { .. } => coordinate.exp(),
         }
     }
@@ -72,7 +80,7 @@ impl Law {
     /// Log prior density of the coordinate, up to a constant.
     pub fn log_prior<R: Real>(self, coordinate: R) -> R {
         match self {
-            Self::LogNormal { .. } | Self::LogitNormal { .. } => {
+            Self::LogNormal { .. } | Self::LogitNormal { .. } | Self::Normal { .. } => {
                 (coordinate * coordinate).scale(-0.5)
             }
             Self::HalfNormal { scale } => {
@@ -84,7 +92,7 @@ impl Law {
     /// The coordinate at which a standard normal variate places the prior.
     pub fn draw(self, variate: f64) -> f64 {
         match self {
-            Self::LogNormal { .. } | Self::LogitNormal { .. } => variate,
+            Self::LogNormal { .. } | Self::LogitNormal { .. } | Self::Normal { .. } => variate,
             Self::HalfNormal { scale } => (scale * variate.abs()).max(f64::MIN_POSITIVE).ln(),
         }
     }
@@ -105,6 +113,7 @@ pub struct Spreads<T> {
     pub occasion: T,
     pub wander: T,
     pub cohort: T,
+    pub build: T,
 }
 
 /// A modelled multiplier: one Factor at one level acting through one channel.
@@ -176,6 +185,15 @@ impl Coordinates {
             })
     }
 
+    fn exponent(&mut self, key: Key, prior: Exponent) -> Quantity {
+        let mean = prior.mean();
+        prior
+            .deviation()
+            .map_or(Quantity::Fixed(mean), |deviation| {
+                self.free(key, Law::Normal { mean, deviation })
+            })
+    }
+
     fn spread(&mut self, latent: Latent, deviation: Deviation) -> Quantity {
         self.free(
             Key::Spread(latent),
@@ -204,8 +222,8 @@ pub struct Model {
     effects: Vec<Effect>,
     carriers: Vec<Carrier>,
     reference_weight: f64,
-    clearance_exponent: f64,
-    volume_exponent: f64,
+    clearance_exponent: Quantity,
+    volume_exponent: Quantity,
     plain: Topology,
     traced: Topology,
 }
@@ -232,6 +250,10 @@ pub struct Population<R> {
     pub absorption: Vec<R>,
     /// Multiplier on the absorption rate of a dose taken with food.
     pub fed: R,
+    /// The power of weight over the reference weight that clearance follows.
+    pub clearance_exponent: R,
+    /// The power of weight over the reference weight that volume follows.
+    pub volume_exponent: R,
     pub spread: Spreads<R>,
     /// Per [`Model::effects`] entry: its multiplier.
     pub effect: Vec<R>,
@@ -251,6 +273,8 @@ impl<R: Copy> Population<R> {
             turnover_half_life: lift(self.turnover_half_life),
             absorption: each(&self.absorption),
             fed: lift(self.fed),
+            clearance_exponent: lift(self.clearance_exponent),
+            volume_exponent: lift(self.volume_exponent),
             spread: Spreads {
                 enzyme: lift(self.spread.enzyme),
                 private: lift(self.spread.private),
@@ -258,6 +282,7 @@ impl<R: Copy> Population<R> {
                 occasion: lift(self.spread.occasion),
                 wander: lift(self.spread.wander),
                 cohort: lift(self.spread.cohort),
+                build: lift(self.spread.build),
             },
             effect: each(&self.effect),
         }
@@ -374,6 +399,10 @@ impl Model {
             .map(|(index, class)| coordinates.positive(Key::Absorption(index), class.rate))
             .collect();
         let fed = coordinates.positive(Key::Fed, ledger.fed.multiplier);
+        let clearance_exponent =
+            coordinates.exponent(Key::ClearanceExponent, ledger.size.clearance.exponent);
+        let volume_exponent =
+            coordinates.exponent(Key::VolumeExponent, ledger.size.volume.exponent);
         let spreads = Spreads {
             enzyme: coordinates.spread(Latent::Enzyme, ledger.variability.enzyme),
             private: coordinates.spread(Latent::Private, ledger.variability.private),
@@ -381,6 +410,7 @@ impl Model {
             occasion: coordinates.spread(Latent::Occasion, ledger.variability.occasion),
             wander: coordinates.spread(Latent::Wander, ledger.variability.wander),
             cohort: coordinates.spread(Latent::Cohort, ledger.variability.cohort),
+            build: coordinates.spread(Latent::Build, ledger.variability.build),
         };
         let mut effects = Vec::new();
         for (factor, entry) in ledger.factors.iter().enumerate() {
@@ -447,8 +477,8 @@ impl Model {
                 })
                 .collect(),
             reference_weight: ledger.reference.weight_kg,
-            clearance_exponent: ledger.size.clearance.exponent,
-            volume_exponent: ledger.size.volume.exponent,
+            clearance_exponent,
+            volume_exponent,
             plain: Topology::new(species, edges, &[occupant]),
             traced,
         }
@@ -535,6 +565,8 @@ impl Model {
             turnover_half_life: value(self.turnover_half_life),
             absorption: values(&self.absorption),
             fed: value(self.fed),
+            clearance_exponent: value(self.clearance_exponent),
+            volume_exponent: value(self.volume_exponent),
             spread: Spreads {
                 enzyme: value(self.spreads.enzyme),
                 private: value(self.spreads.private),
@@ -542,6 +574,7 @@ impl Model {
                 occasion: value(self.spreads.occasion),
                 wander: value(self.spreads.wander),
                 cohort: value(self.spreads.cohort),
+                build: value(self.spreads.build),
             },
             effect: self
                 .effects
@@ -551,7 +584,8 @@ impl Model {
         }
     }
 
-    /// The course one body runs under one population.
+    /// The course one body runs under one population. Episodes may open or
+    /// close before it starts: the enzyme enters where they left it.
     ///
     /// # Panics
     ///
@@ -569,14 +603,27 @@ impl Model {
             "no intake may precede the course"
         );
         let traced = scenario.intakes.iter().any(|intake| intake.labelled);
-        let mut bounds: Vec<f64> = scenario
+        let mut past: Vec<f64> = scenario
             .episodes
             .iter()
             .flat_map(|episode| [episode.from, episode.until])
-            .filter(|bound| bound.is_finite() && *bound > scenario.start)
+            .filter(|bound| bound.is_finite())
             .collect();
-        bounds.sort_by(f64::total_cmp);
-        bounds.dedup();
+        past.sort_by(f64::total_cmp);
+        past.dedup();
+        let mut bounds = past.split_off(past.partition_point(|&bound| bound < scenario.start));
+        bounds.retain(|&bound| bound > scenario.start);
+        // Between two bounds of its past the enzyme closes on its target
+        // exponentially, at its turnover rate.
+        let turnover = R::lift(LN_2) / population.turnover_half_life;
+        let poise =
+            |time: f64| self.gain(population, scenario.episodes, time)[Channel::Abundance as usize];
+        let mut enzyme = poise(f64::NEG_INFINITY);
+        for (index, &bound) in past.iter().enumerate() {
+            let until = past.get(index + 1).copied().unwrap_or(scenario.start);
+            let target = poise(bound);
+            enzyme = target + (enzyme - target) * turnover.scale(bound - until).exp();
+        }
         let mut regimes = Vec::with_capacity(bounds.len() + 1);
         let mut haste = Vec::with_capacity(bounds.len() + 1);
         for opening in iter::once(scenario.start).chain(bounds.iter().copied()) {
@@ -636,6 +683,7 @@ impl Model {
         events.sort_by(|(earlier, _), (later, _)| earlier.total_cmp(later));
         Course {
             start: scenario.start,
+            enzyme,
             regimes,
             events,
         }
@@ -670,23 +718,22 @@ impl Model {
         gain: &[R; CHANNELS],
         traced: bool,
     ) -> Regime<R> {
-        let size = scenario.weight_kg / self.reference_weight;
+        let size = (scenario.weight_kg / self.reference_weight).ln();
+        let grown = |exponent: R| exponent.scale(size).exp();
+        let (roomier, faster) = (
+            grown(population.volume_exponent),
+            grown(population.clearance_exponent),
+        );
         let person = scenario.person;
         let mut volume: Vec<R> = population
             .volume
             .iter()
-            .map(|volume| {
-                volume.scale(size.powf(self.volume_exponent))
-                    * person.volume
-                    * gain[Channel::Volume as usize]
-            })
+            .map(|&volume| volume * roomier * person.volume * gain[Channel::Volume as usize])
             .collect();
         let mut shared = Vec::with_capacity(self.passages.len());
         let mut private = Vec::with_capacity(self.passages.len());
         for (index, passage) in self.passages.iter().enumerate() {
-            let flow = population.clearance[passage.source]
-                .scale(size.powf(self.clearance_exponent))
-                * population.share[index];
+            let flow = population.clearance[passage.source] * faster * population.share[index];
             let carriage = population.carriage[index];
             let channel = if passage.renal {
                 Channel::Renal
@@ -706,9 +753,9 @@ impl Model {
             shared,
             private,
             occupancy: R::ONE / population.half_occupancy,
-            turnover: R::lift(std::f64::consts::LN_2) / population.turnover_half_life,
-            target: gain[Channel::Enzyme as usize],
-            relief: gain[Channel::Relief as usize],
+            turnover: R::lift(LN_2) / population.turnover_half_life,
+            target: gain[Channel::Abundance as usize],
+            catalysis: gain[Channel::Catalysis as usize],
             inactivation: R::ZERO,
         }
     }

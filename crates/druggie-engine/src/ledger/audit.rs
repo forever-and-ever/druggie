@@ -55,13 +55,12 @@ fn structure(ledger: &Ledger) -> Result<(), Fault> {
     let Reference {
         age_years,
         weight_kg,
-        height_cm,
         ..
     } = ledger.reference;
     demand(
-        age_years >= 18.0 && positive(weight_kg) && positive(height_cm),
+        age_years >= 18.0 && positive(weight_kg),
         "the reference adult",
-        "needs an adult age and a positive size",
+        "needs an adult age and a positive weight",
     )?;
 
     let enzyme = &ledger.enzyme;
@@ -78,7 +77,7 @@ fn structure(ledger: &Ledger) -> Result<(), Fault> {
         (&ledger.size.clearance, "the clearance size law"),
         (&ledger.size.volume, "the volume size law"),
     ] {
-        demand(law.exponent.is_finite(), subject, "needs a finite exponent")?;
+        law.exponent.check(subject)?;
         cited(ledger, &law.sources, subject)?;
     }
 
@@ -89,7 +88,10 @@ fn structure(ledger: &Ledger) -> Result<(), Fault> {
         occasion,
         wander,
         cohort,
-    } = ledger.variability;
+        build,
+        because,
+        sources,
+    } = &ledger.variability;
     for (deviation, subject) in [
         (enzyme, "enzyme"),
         (private, "private"),
@@ -97,9 +99,12 @@ fn structure(ledger: &Ledger) -> Result<(), Fault> {
         (occasion, "occasion"),
         (wander, "wander"),
         (cohort, "cohort"),
+        (build, "build"),
     ] {
         deviation.check(format_args!("{subject} variability"))?;
     }
+    demand(said(because), "the variabilities", "need their reasoning")?;
+    cited(ledger, sources, "the variabilities")?;
 
     ledger.synthesis.discord.check("the synthesis discord")?;
     ledger.fed.multiplier.check("the fed multiplier")?;

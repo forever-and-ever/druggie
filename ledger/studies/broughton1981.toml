@@ -1,0 +1,74 @@
+design = "Randomised crossover in five volunteers: six days of cimetidine and six of placebo, a week or more apart, with an oral dose of caffeine before each course and on its last day."
+audit = "Read from the full text by the ledger's author, 2026-11-22: summary, methods and Table 1."
+note = "The source prints each subject's values and no means; the geometric means and coefficients of variation entered are computed from the five printed values, which each finding quotes in subject order. Subject 4 cleared caffeine at a third of the others' rate throughout. The placebo course, which changed nothing, is not entered."
+
+[source]
+id = "broughton1981"
+citation = "Broughton LJ, Rogers HJ. Decreased systemic clearance of caffeine due to cimetidine. Br J Clin Pharmacol. 1981;12(2):155-159."
+year = 1981
+doi = "10.1111/j.1365-2125.1981.tb01194.x"
+pmid = "7306430"
+basis = "full_text"
+artifact = "8992cfb979e84fb921b7298411e2b743a9af26e184fab836faa89913acc361ee"
+
+[[arm]]
+id = "volunteers"
+n = 5
+female = 2
+age_years = { min = 20, max = 21 }
+weight_kg = { min = 59.8, max = 73.2 }
+description = "Two women and three men, non-smokers; caffeine-free for three days before each dose, which was taken after an overnight fast."
+
+[[protocol]]
+id = "before"
+arm = "volunteers"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 300 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "Two gelatine capsules the day before the course of cimetidine began."
+
+[[protocol]]
+id = "on-cimetidine"
+arm = "volunteers"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 300 }, by = { oral = { absorption = "solid" } } }]
+exposure = [{ factor = "cimetidine", level = "gram-daily" }]
+lead_h = 120.0
+sampled_h = 24.0
+note = "At the beginning of the sixth and last day of cimetidine, 200 mg three times a day and 400 mg at night."
+
+[[finding]]
+protocol = "before"
+analyte = "caffeine"
+measure = { clearance = "L/h" }
+statistic = { geometric_mean = 5.56, cv_percent = 71.4 }
+role = "fit"
+at = "Table 1, pre-cimetidine rows"
+quote = "Clearance (l/h): 6.55, 6.3, 6.48, 1.88, 10.53"
+
+[[finding]]
+protocol = "on-cimetidine"
+analyte = "caffeine"
+measure = { clearance = "L/h" }
+statistic = { geometric_mean = 3.61, cv_percent = 93.9 }
+role = "fit"
+at = "Table 1, post-cimetidine rows"
+quote = "Clearance (l/h): 3.32, 3.6, 4.13, 1.15, 10.77"
+
+[[finding]]
+protocol = "before"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { geometric_mean = 4.55, cv_percent = 45.6 }
+role = "fit"
+at = "Table 1, pre-cimetidine rows"
+quote = "Plasma half-life (h): 4.0, 4.3, 3.8, 9.6, 3.1"
+
+[[finding]]
+protocol = "on-cimetidine"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { geometric_mean = 7.89, cv_percent = 62.7 }
+role = "fit"
+at = "Table 1, post-cimetidine rows"
+quote = "Plasma half-life (h): 7.3, 7.8, 6.0, 20.4, 4.4"

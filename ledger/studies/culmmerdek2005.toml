@@ -1,0 +1,182 @@
+design = "Double-blind four-way crossover in seven subjects: caffeine or its placebo, with fluvoxamine or its placebo. The two trials that gave caffeine are entered."
+audit = "Read from the full text by the ledger's author, 2026-11-22: abstract, methods and Table 1."
+note = "Fluvoxamine was four doses of 100 mg: two the day before, one 90 minutes before the caffeine and one that evening, so the drug had been on board for a day and was not at its steady level. Sampling stopped at 24 h, under half of one half-life on fluvoxamine; the half-life and clearance printed for that trial are extrapolations, and the model reads its own curve the same way. The peak printed on fluvoxamine, 8.1 mg/L, is more than 250 mg can give a body of the 44.7 L the same trial measured, which is 5.6 mg/L; the surplus is probably caffeine from before the day of abstinence, which fluvoxamine kept in the body. That peak is kept as context. Theobromine came largely from diet and theophylline ran near the floor of the assay; both are kept as context, as are the volume and the time of a peak that fluvoxamine flattens. Table 1 prints means with standard errors."
+
+[source]
+id = "culmmerdek2005"
+citation = "Culm-Merdek KE, von Moltke LL, Harmatz JS, Greenblatt DJ. Fluvoxamine impairs single-dose caffeine clearance without altering caffeine pharmacodynamics. Br J Clin Pharmacol. 2005;60(5):486-493."
+year = 2005
+doi = "10.1111/j.1365-2125.2005.02467.x"
+pmid = "16236038"
+basis = "full_text"
+artifact = "65af9704f082ad93d55e57bf1e235ef32457e31fd43ac29bdb85c908afee7965"
+
+[[arm]]
+id = "adults"
+n = 7
+female = 1
+age_years = { mean = 50 }
+weight_kg = { mean = 82 }
+description = "Six men and one woman, non-smokers by their own report, active and ambulatory; caffeine-free for 24 h before each trial, a light breakfast, then fasted from 07.30 to noon."
+
+[[protocol]]
+id = "alone"
+arm = "adults"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "Caffeine at 09.00 with fluvoxamine's placebo; sampled to 8 h and at 24 h."
+
+[[protocol]]
+id = "blocked"
+arm = "adults"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+exposure = [{ factor = "fluvoxamine", level = "daily-200" }]
+lead_h = 25.0
+sampled_h = 24.0
+note = "Caffeine at 09.00, 25 h after the first of four 100 mg doses of fluvoxamine and 90 minutes after the third."
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { peak = "mg/L" }
+statistic = { mean = 5.81, sem = 0.49 }
+role = "fit"
+at = "Table 1"
+quote = "Cmax 5.81 (0.49) 8.14 (0.75)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { peak = "mg/L" }
+statistic = { mean = 8.14, sem = 0.75 }
+role = "context"
+at = "Table 1"
+quote = "Cmax 5.81 (0.49) 8.14 (0.75)"
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { peak_time = "h" }
+statistic = { mean = 1.14, sem = 0.26 }
+role = "fit"
+at = "Table 1"
+quote = "tmax (h after dose) 1.14 (0.26) 4.57 (3.25)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { peak_time = "h" }
+statistic = { mean = 4.57, sem = 3.25 }
+role = "context"
+at = "Table 1"
+quote = "tmax (h after dose) 1.14 (0.26) 4.57 (3.25)"
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 4.9, sem = 0.65 }
+role = "fit"
+at = "Table 1"
+quote = "t1/2 (h) 4.9 (0.65) 55.9 (10.7)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 55.9, sem = 10.7 }
+role = "fit"
+at = "Table 1"
+quote = "t1/2 (h) 4.9 (0.65) 55.9 (10.7)"
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { mean = 105, sem = 17.6 }
+role = "fit"
+at = "Table 1"
+quote = "Clearance (mL min-1) 105 (17.6) 9.12 (2.02)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { mean = 9.12, sem = 2.02 }
+role = "fit"
+at = "Table 1"
+quote = "Clearance (mL min-1) 105 (17.6) 9.12 (2.02)"
+
+[[finding]]
+protocol = "alone"
+analyte = "caffeine"
+measure = { volume = "L" }
+statistic = { mean = 40.0, sem = 2.5 }
+role = "context"
+at = "Table 1"
+quote = "Vd (L) 40.0 (2.5) 44.7 (8.5)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "caffeine"
+measure = { volume = "L" }
+statistic = { mean = 44.7, sem = 8.5 }
+role = "context"
+at = "Table 1"
+quote = "Vd (L) 40.0 (2.5) 44.7 (8.5)"
+
+[[finding]]
+protocol = "alone"
+analyte = "paraxanthine"
+measure = { area = { from_h = 0.0, to_h = 24.0, unit = "mg.h/L" } }
+statistic = { mean = 27.3, sem = 3.09 }
+role = "fit"
+at = "Table 1"
+quote = "Paraxanthine 24-h AUC 27.3 (3.09) 9.03 (1.82)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "paraxanthine"
+measure = { area = { from_h = 0.0, to_h = 24.0, unit = "mg.h/L" } }
+statistic = { mean = 9.03, sem = 1.82 }
+role = "fit"
+at = "Table 1"
+quote = "Paraxanthine 24-h AUC 27.3 (3.09) 9.03 (1.82)"
+
+[[finding]]
+protocol = "alone"
+analyte = "theobromine"
+measure = { area = { from_h = 0.0, to_h = 24.0, unit = "mg.h/L" } }
+statistic = { mean = 14.8, sem = 3.37 }
+role = "context"
+at = "Table 1"
+quote = "Theobromine 24-h AUC 14.8 (3.37) 18.15 (4.92)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "theobromine"
+measure = { area = { from_h = 0.0, to_h = 24.0, unit = "mg.h/L" } }
+statistic = { mean = 18.15, sem = 4.92 }
+role = "context"
+at = "Table 1"
+quote = "Theobromine 24-h AUC 14.8 (3.37) 18.15 (4.92)"
+
+[[finding]]
+protocol = "alone"
+analyte = "theophylline"
+measure = { area = { from_h = 0.0, to_h = 24.0, unit = "mg.h/L" } }
+statistic = { mean = 1.96, sem = 0.94 }
+role = "context"
+at = "Table 1"
+quote = "Theophylline 24-h AUC 1.96 (0.94) 5.07 (1.14)"
+
+[[finding]]
+protocol = "blocked"
+analyte = "theophylline"
+measure = { area = { from_h = 0.0, to_h = 24.0, unit = "mg.h/L" } }
+statistic = { mean = 5.07, sem = 1.14 }
+role = "context"
+at = "Table 1"
+quote = "Theophylline 24-h AUC 1.96 (0.94) 5.07 (1.14)"

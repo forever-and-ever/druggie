@@ -39,8 +39,8 @@ stake = "Nothing is drawn for them. None is known to act at the concentrations r
 id = "size-law"
 title = "Size acts through weight alone"
 domain = "physiology"
-statement = "Clearance scales with weight to the power 0.75 and volume in proportion to weight, whatever the build."
-stake = "In obesity, where added weight is mostly fat that these water-soluble substances scarcely enter, both are overstated."
+statement = "Clearance and volume each follow a power of body weight, the same power whatever the build. The two powers are learned, from priors centred on 0.75 and 1."
+stake = "Weight carried as fat and weight that comes with height are treated alike, and most of what the ledger knows of size comes from one comparison of obese with lean adults. For a tall lean person or a short heavy one the drawn clearance and volume may each be a tenth or more adrift."
 
 [[assumption]]
 id = "lognormal-people"
@@ -53,15 +53,15 @@ stake = "Rare extremes, such as carriers of an uncommon gene variant, are repres
 id = "moment-matching"
 title = "Printed means and deviations are read as log-normal summaries"
 domain = "inference"
-statement = "A paper's arithmetic mean and standard deviation of a positive quantity are converted to the mean and variance of its logarithm as if the quantity were log-normal, and weighed by the exact sampling law of those two."
-stake = "Where a cohort is strongly skewed or mixed, its evidence is weighed slightly wrong."
+statement = "A paper's arithmetic mean and standard deviation of a positive quantity are converted to the mean and variance of its logarithm as if the quantity were log-normal. Each is then weighed as the mean and variance of fewer subjects' logarithms, by as much as a first-order calculation says the conversion blunts them; a median is weighed as a mean of two thirds as many."
+stake = "Where a cohort is strongly skewed or mixed, or small and widely scattered, its evidence is weighed wrong by more than that correction mends."
 
 [[assumption]]
 id = "independent-findings"
-title = "Findings from one cohort are weighed independently"
+title = "Findings from one cohort are joined only by what the model shares"
 domain = "inference"
-statement = "Clearance, half-life and volume printed for the same subjects enter as separate evidence, joined only by their study's shared offset."
-stake = "The posterior is somewhat wider or narrower than a joint treatment of each cohort would give."
+statement = "Statistics printed for the same subjects on the same visit share their study's offsets, the realised people of their arm, and the visit's drift and haste. Beyond those their errors are taken as independent. The scatter of clearance, half-life, volume and total area across the same subjects is nearly one number, and those findings share its weight between them."
+stake = "Errors the same assay or the same fitted curve put into several statistics at once are counted as separate evidence, so the posterior is somewhat narrower than a joint treatment of each cohort would give."
 
 [[assumption]]
 id = "absorption-by-occasion"
@@ -90,3 +90,61 @@ title = "Concentrations are total plasma concentrations"
 domain = "scope"
 statement = "What is drawn is the concentration in plasma, counting both free substance and substance bound to plasma protein."
 stake = "Saliva, whole blood and tissue concentrations differ by factors the ledger states per matrix."
+
+[[assumption]]
+id = "factors-multiply"
+title = "Factors multiply"
+domain = "inference"
+statement = "Two Factors acting on the same channel multiply, each as if the other were absent."
+stake = "Almost no source studies a combination. An induced enzyme may be easier or harder to block, so a smoker on fluvoxamine, say, is an extrapolation the ledger cannot check."
+
+[[assumption]]
+id = "survey-as-effect"
+title = "A survey's coefficient stands in for an effect"
+domain = "inference"
+statement = "Where a Factor's size is known from a population survey, the multiplier the survey fitted to total clearance, restated as a multiplier on the enzyme that carries about nine tenths of it, is the prior for what the Factor does to a person who holds it. Its width stands for everything lost in carrying a regression coefficient from one population and method to another."
+stake = "A survey shows who clears faster, not what would happen to one person who changed. For tobacco and the pill experiments agree with it; for sex nothing but the survey speaks. A habit of coffee, which the survey also ranks, is not modelled for want of an experiment."
+sources = ["tantcheva1999"]
+
+[[assumption]]
+id = "saliva-as-plasma"
+title = "Saliva keeps plasma's half-life"
+domain = "inference"
+statement = "A half-life measured in saliva is weighed as if measured in plasma. Clearances, volumes and concentrations measured in saliva are not fitted."
+stake = "Saliva runs below plasma by a ratio that can drift in the first hour or two after a dose. A half-life read over the following day is little moved by that."
+sources = ["parsons1978"]
+
+[[assumption]]
+id = "unlogged-is-untaken"
+title = "What is not logged was not taken"
+domain = "scope"
+statement = "The body holds only what the logged intakes of the past twenty days put there."
+stake = "A forgotten cup, chocolate, or a caffeinated medicine lifts every true level above the drawn one."
+
+[[assumption]]
+id = "study-as-person"
+title = "A study's offset is a person's"
+domain = "inference"
+statement = "What sets the people of one study apart from the pooled median, in clearance and in volume, is taken to be a difference between groups of people, and the subject may come from any such group."
+stake = "Some of that difference is assay calibration, unreported body weights and the error of each source's own estimates rather than biology, so a band is somewhat wider than people alone would make it."
+
+[[assumption]]
+id = "one-occasion-chart"
+title = "One occasion and one product per chart"
+domain = "inference"
+statement = "A person's drift in clearance from occasion to occasion is drawn once for the whole chart, and the product behind a Vehicle is the same at every serving of it."
+stake = "Over several days the early and late parts of a band move together more than they should. For someone who buys the same drink from many places the servings would average out, and the band is too wide."
+
+[[assumption]]
+id = "estimators-mirrored"
+title = "The model's readings stand for the sources' estimators"
+domain = "inference"
+statement = "Each printed statistic is compared with the same quantity read off the model's curve: an exact area for a sum of trapezoids, the slope between two times for a fitted line, an interpolated peak for the highest sample."
+stake = "Where a source sampled sparsely or fitted its slope otherwise, the comparison is biased by an amount the ledger does not estimate."
+
+[[assumption]]
+id = "coverage-untested"
+title = "The bands are not tested on people"
+domain = "scope"
+statement = "A band is the model's own uncertainty, moment by moment. No measured curve of a person the model was not fitted to has yet been set against it."
+stake = "The stated 50 % and 90 % may hold more or fewer real people than that, most of all at peaks, under repeated intake, and in groups few studies sampled."

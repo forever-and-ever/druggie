@@ -10,6 +10,7 @@ use druggie_engine::{
 
 use crate::{
     density::Density,
+    reading,
     sampler::{Run, Schedule},
 };
 
@@ -92,6 +93,7 @@ fn prior_median(law: Law) -> f64 {
     match law {
         Law::LogNormal { median, .. } => median,
         Law::LogitNormal { centre, .. } => (1.0 + (-centre).exp()).recip(),
+        Law::Normal { mean, .. } => mean,
         // Median of a half-normal: its scale times the upper quartile of a
         // standard normal.
         Law::HalfNormal { scale } => 0.674_489_750_196_081_7 * scale,
@@ -132,6 +134,8 @@ fn quantities(
         ));
     }
     rows.push(("fed multiplier".into(), population.fed));
+    rows.push(("clearance exponent".into(), population.clearance_exponent));
+    rows.push(("volume exponent".into(), population.volume_exponent));
     let spread = population.spread;
     for (name, value) in [
         ("enzyme", spread.enzyme),
@@ -140,6 +144,7 @@ fn quantities(
         ("occasion", spread.occasion),
         ("wander", spread.wander),
         ("cohort", spread.cohort),
+        ("build", spread.build),
     ] {
         rows.push((format!("spread {name}"), value));
     }
@@ -200,6 +205,11 @@ pub fn write(
         out,
         "divergences {} gradients {} seconds {seconds:.0}",
         run.divergences, run.gradients
+    )?;
+    writeln!(
+        out,
+        "courses abandoned as too stiff {}",
+        reading::abandoned()
     )?;
 
     let mixed: Vec<(f64, f64)> = (0..density.dimension())
@@ -278,8 +288,13 @@ pub fn write(
                 .step_by(stride)
                 .map(|draw| density.rows(plan, place, |index| draw[index]))
                 .collect();
-            for (slot, term) in plan.terms.iter().enumerate() {
-                let logs: Vec<f64> = replays.iter().map(|rows| rows[slot].0.value.ln()).collect();
+            for (slot, term) in density.evidence.plans[plan].terms.iter().enumerate() {
+                // A row's miss is the printed centre less the model's, so the
+                // model's reading is recovered from it.
+                let logs: Vec<f64> = replays
+                    .iter()
+                    .map(|rows| term.observed.centre - rows[slot].miss)
+                    .collect();
                 let centre = mean(&logs);
                 let scatter = mean(
                     &logs
@@ -291,7 +306,7 @@ pub fn write(
                     &replays
                         .iter()
                         .map(|rows| {
-                            let row = &rows[slot].1;
+                            let row = &rows[slot];
                             row.own
                                 + row
                                     .loadings
@@ -299,12 +314,6 @@ pub fn write(
                                     .map(|loading| loading * loading)
                                     .sum::<f64>()
                         })
-                        .collect::<Vec<_>>(),
-                );
-                let miss = mean(
-                    &replays
-                        .iter()
-                        .map(|rows| rows[slot].1.miss)
                         .collect::<Vec<_>>(),
                 );
                 let (median, low, high) = summary(logs.iter().map(|log| log.exp()).collect());
@@ -318,7 +327,7 @@ pub fn write(
                         Role::Context => "context",
                     },
                     term.observed.centre.exp(),
-                    miss / (scatter + noise).sqrt()
+                    (term.observed.centre - centre) / (scatter + noise).sqrt()
                 )?;
             }
         }

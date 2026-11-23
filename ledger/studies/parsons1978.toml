@@ -1,0 +1,80 @@
+design = "Parallel groups: thirteen smokers and thirteen who had never smoked regularly, each given one test dose and followed in saliva for 24 h."
+audit = "Read from the full text by the ledger's author, 2026-11-22: abstract, methods and results."
+note = "Concentrations were measured in saliva. A half-life survives that; a clearance or a volume computed from saliva is overstated by as much as saliva falls short of plasma, so the clearances are kept as context and only the half-lives are fitted. Those are printed as means alone. Five subjects took 5 mg/kg as a solution of caffeine citrate; the other twenty-one took 180 mL of coffee, tea or cola of their choosing, whose assayed caffeine is not printed, and a cup of 100 mg is entered for all. The abstract prints the non-smokers' clearance as 94 ± 18 and the results as 94 ± 8; the abstract's is kept. Body weights are not printed; the reference weight stands in."
+
+[source]
+id = "parsons1978"
+citation = "Parsons WD, Neims AH. Effect of smoking on caffeine clearance. Clin Pharmacol Ther. 1978;24(1):40-45."
+year = 1978
+doi = "10.1002/cpt197824140"
+pmid = "657717"
+basis = "full_text"
+artifact = "3e316e8b27bd980a13d67e18b19481a1235e5ce4a09b9266552eb2dea5c729f9"
+
+[[arm]]
+id = "smokers"
+n = 13
+female = 9
+age_years = { mean = 26, min = 20, max = 45 }
+exposure = [{ factor = "smoking", level = "heavy" }, { factor = "oral-contraceptive", level = "combined", share = 0.2308 }]
+description = "Laboratory and hospital staff who had smoked at least 20 cigarettes a day for two years or more; usual caffeine intake about 320 mg a day. Three of the nine women took oral contraceptives."
+
+[[arm]]
+id = "non-smokers"
+n = 13
+female = 9
+age_years = { mean = 26, min = 20, max = 45 }
+exposure = [{ factor = "oral-contraceptive", level = "combined", share = 0.2308 }]
+description = "Laboratory and hospital staff who had never used tobacco regularly; usual caffeine intake about 150 mg a day. Three of the nine women took oral contraceptives."
+
+[[protocol]]
+id = "smoking"
+arm = "smokers"
+matrix = "saliva"
+dose = [{ substance = "caffeine", amount = { mg = 100 }, by = { oral = { absorption = "solution", fed = true } } }]
+sampled_h = 24.0
+note = "After the subject's usual breakfast without caffeine; saliva at 0.5, 1, 1.5, 2, 4, 6, 8, 10 and 24 h."
+
+[[protocol]]
+id = "not-smoking"
+arm = "non-smokers"
+matrix = "saliva"
+dose = [{ substance = "caffeine", amount = { mg = 100 }, by = { oral = { absorption = "solution", fed = true } } }]
+sampled_h = 24.0
+note = "As for the smokers."
+
+[[finding]]
+protocol = "smoking"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 3.5 }
+role = "fit"
+at = "Abstract"
+quote = "Mean caffeine t1/2 in smokers (3.5 hr) was shorter than that in the nonsmokers (6.0 hr)"
+
+[[finding]]
+protocol = "not-smoking"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 6.0 }
+role = "fit"
+at = "Abstract"
+quote = "Mean caffeine t1/2 in smokers (3.5 hr) was shorter than that in the nonsmokers (6.0 hr)"
+
+[[finding]]
+protocol = "smoking"
+analyte = "caffeine"
+measure = { clearance = "mL/h/kg" }
+statistic = { mean = 155, sem = 16 }
+role = "context"
+at = "Abstract"
+quote = "155 +/- 16 ml . kg-1 . hr-1"
+
+[[finding]]
+protocol = "not-smoking"
+analyte = "caffeine"
+measure = { clearance = "mL/h/kg" }
+statistic = { mean = 94, sem = 18 }
+role = "context"
+at = "Abstract"
+quote = "94 +/- 18 ml . kg-1 . hr-1"

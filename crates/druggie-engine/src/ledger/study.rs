@@ -286,6 +286,8 @@ pub enum ClearanceUnit {
     MillilitresPerMinute,
     #[serde(rename = "L/h/kg")]
     LitresPerHourPerKilogram,
+    #[serde(rename = "mL/h/kg")]
+    MillilitresPerHourPerKilogram,
     #[serde(rename = "mL/min/kg")]
     MillilitresPerMinutePerKilogram,
 }

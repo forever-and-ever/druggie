@@ -1,0 +1,936 @@
+//! The application: the Casebook, the oracle that answers it, and the frame
+//! that shows both.
+
+use std::{
+    cmp::Reverse,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context as _, Result};
+use brass_poolrooms::{
+    chrome::{
+        self, Checkbox, DateSpool, GregorianDay, LabelSpool, MechanismSize, Monoglyph, NumberInput,
+        Symbol,
+    },
+    water::{Domain, Surface, Wetness},
+};
+use druggie_engine::{ensemble::Reading, ledger::Ledger, model::Model, posterior::Posterior};
+use eternalist_apps::{
+    ApplicationHeader, Inspector, ScribeOutcome, SettledScribe,
+    command_guide::CommandGuide,
+    commands::{CommandDispatch, CommandStatus},
+    configuration::ConfigurationLedger,
+    panel_navigation::PanelNavigator,
+    settings::{SettingSpec, SettingsFile, SettingsSheet},
+};
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
+
+use crate::{
+    application_paths::{self, DruggiePaths as _},
+    casebook::{Casebook, Holding, Sex, Window},
+    commands::{self, Edict},
+    configuration::{AHEAD, BACK, Configuration},
+    dossier::{self, Digest},
+    outlook::{Demand, Oracle, Outlook},
+    scope::{self, Scope},
+};
+
+const CONFIG_SETTLE: Duration = Duration::from_millis(400);
+const CASEBOOK_SETTLE: Duration = Duration::from_millis(800);
+/// Hours the window's anchor may trail the present before the Twins are run
+/// again.
+const DRIFT_H: f64 = 0.25;
+/// Intakes the inspector lists, newest first.
+const LISTED: usize = 24;
+
+const WATER: SettingSpec = SettingSpec::new(
+    "living_water",
+    "LIVING WATER",
+    "Let controls displace the chamber's one water body.",
+);
+const HOURS_BACK: SettingSpec = SettingSpec::new(
+    "hours_back",
+    "HOURS BEHIND",
+    "How much of the past the Scope shows.",
+);
+const HOURS_AHEAD: SettingSpec = SettingSpec::new(
+    "hours_ahead",
+    "HOURS AHEAD",
+    "How much of the future the Scope shows.",
+);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Mode {
+    Scope,
+    Ledger,
+}
+
+impl Mode {
+    const fn context(self) -> commands::Context {
+        match self {
+            Self::Scope => commands::Context::Scope,
+            Self::Ledger => commands::Context::Ledger,
+        }
+    }
+}
+
+/// A civil date as the date transport turns it.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct Day(Date);
+
+impl GregorianDay for Day {
+    fn ymd(self) -> (i32, u32, u32) {
+        (
+            i32::from(self.0.year()),
+            u32::from(self.0.month().unsigned_abs()),
+            u32::from(self.0.day().unsigned_abs()),
+        )
+    }
+
+    fn from_ymd(year: i32, month: u32, day: u32) -> Self {
+        let (Ok(year), Ok(month), Ok(day)) =
+            (i16::try_from(year), i8::try_from(month), i8::try_from(day))
+        else {
+            unreachable!("the date transport supplies only dates within its years")
+        };
+        Self(jiff::civil::date(year, month, day))
+    }
+}
+
+pub struct Druggie {
+    ledger: Ledger,
+    model: Arc<Model>,
+    digest: Digest,
+    casebook: Casebook,
+    scribe: SettledScribe<Casebook>,
+    oracle: Oracle,
+    outlook: Option<Outlook>,
+    /// The state of the Casebook last asked about.
+    serial: u64,
+    window: Window,
+    zone: TimeZone,
+    /// Names in the Casebook the Ledger does not hold.
+    strays: Vec<String>,
+    fault: Option<String>,
+    mode: Mode,
+    reading: Reading,
+    /// Per substance, whether its Trace is drawn.
+    shown: Vec<bool>,
+    /// The key of the intake whose editor is open.
+    open: Option<u64>,
+    configuration: ConfigurationLedger<Configuration>,
+    panels: PanelNavigator,
+    guide: CommandGuide,
+    settings: SettingsSheet,
+    water: Surface,
+}
+
+fn plate(ui: &mut egui::Ui, label: &str, selected: bool, width: f32) -> egui::Response {
+    let button = egui::Button::new(chrome::section_title(label))
+        .selected(selected)
+        .min_size(egui::vec2(width, 28.0));
+    let response = ui.add(button);
+    chrome::tension(ui, &response);
+    response
+}
+
+/// Attach a glossary card: one title and one direct definition.
+fn glossary(term: egui::Response, title: &str, definition: &str) -> egui::Response {
+    term.on_hover_cursor(egui::CursorIcon::Help)
+        .on_hover_ui(|ui| {
+            ui.set_max_width(300.0);
+            let _title = ui.label(chrome::section_title(title.to_uppercase()));
+            let _definition = ui.label(chrome::muted(definition));
+        })
+}
+
+fn datum(ui: &mut egui::Ui, label: &str, value: String, colour: egui::Color32) {
+    let _row = ui.horizontal(|ui| {
+        let _label = ui.label(chrome::TypeRole::Label.text(label).color(colour));
+        let _value = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(chrome::muted(value))
+        });
+    });
+}
+
+impl Druggie {
+    pub fn open(ctx: &egui::Context) -> Result<Self> {
+        let paths = application_paths::claim()?;
+        let configuration: ConfigurationLedger<Configuration> = ConfigurationLedger::raise(
+            "druggie-configuration",
+            ctx,
+            paths.configuration_path(),
+            CONFIG_SETTLE,
+        )?;
+        chrome::set_font_scale(ctx, configuration.live().font_scale);
+        let ledger = Ledger::embedded().context("read the embedded ledger")?;
+        let model = Model::compile(&ledger);
+        let posterior = Posterior::embedded(ledger.seal, &model)
+            .context("this build's posterior does not belong to its ledger")?;
+        let digest = Digest::forge(&model, &posterior);
+        let zone = TimeZone::system();
+        let now = Timestamp::now();
+        let path = paths.casebook_path();
+        let casebook = Casebook::open(&path, &ledger, now.to_zoned_datetime(zone.clone()).date())?;
+        let scribe = SettledScribe::spawn(
+            "druggie-casebook",
+            ctx,
+            CASEBOOK_SETTLE,
+            move |casebook: Casebook| casebook.inscribe(&path),
+        )?;
+        let model = Arc::new(model);
+        let oracle = Oracle::raise(ctx, Arc::clone(&model), Arc::new(posterior))?;
+        let wetness = if configuration.live().living_water {
+            Wetness::Wet
+        } else {
+            Wetness::Dry
+        };
+        let mut app = Self {
+            shown: (0..model.substances())
+                .map(|substance| substance < 2)
+                .collect(),
+            open: None,
+            ledger,
+            model,
+            digest,
+            casebook,
+            scribe,
+            oracle,
+            outlook: None,
+            serial: 0,
+            window: Window {
+                anchor: now,
+                back_h: configuration.live().hours_back,
+                ahead_h: configuration.live().hours_ahead,
+            },
+            zone,
+            strays: Vec::new(),
+            fault: None,
+            mode: Mode::Scope,
+            reading: Reading::Amount,
+            configuration,
+            panels: PanelNavigator::default(),
+            guide: CommandGuide::default(),
+            settings: SettingsSheet::default(),
+            water: Surface::new(wetness),
+        };
+        app.ask();
+        Ok(app)
+    }
+
+    /// Anchor the window at the present and ask the oracle about the
+    /// Casebook as it stands.
+    fn ask(&mut self) {
+        self.window = Window {
+            anchor: Timestamp::now(),
+            back_h: self.configuration.live().hours_back,
+            ahead_h: self.configuration.live().hours_ahead,
+        };
+        let (case, strays) = self.casebook.case(&self.ledger, self.window, &self.zone);
+        self.strays = strays;
+        self.serial += 1;
+        self.oracle.ask(Demand {
+            serial: self.serial,
+            case,
+        });
+    }
+
+    fn log_intake(&mut self) {
+        let last = self
+            .casebook
+            .intake
+            .iter()
+            .max_by_key(|entry| entry.at)
+            .map(|entry| entry.vehicle.clone());
+        let vehicle = last
+            .and_then(|name| {
+                self.ledger
+                    .vehicles
+                    .iter()
+                    .find(|vehicle| vehicle.id.as_str() == name)
+            })
+            .or_else(|| self.ledger.vehicles.iter().next());
+        if let Some(vehicle) = vehicle {
+            self.open = Some(self.casebook.log(
+                Timestamp::now(),
+                vehicle.id.as_str(),
+                vehicle.serving.usual,
+            ));
+        }
+    }
+
+    pub fn pulse(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        chrome::set_font_scale(&ctx, self.configuration.live().font_scale);
+        if self.configuration.absorb() {
+            self.adopt_configuration();
+        }
+        if self.configuration.fault().is_some() {
+            self.settings.require_attention(&ctx);
+        }
+        if let Some(outlook) = self.oracle.take() {
+            self.outlook = Some(outlook);
+        }
+        if let Some(ScribeOutcome::Fault { message, .. }) = self.scribe.take_outcome() {
+            self.fault = Some(format!("THE CASEBOOK WAS NOT SAVED: {message}"));
+        }
+        let before = self.casebook.clone();
+        let settings_invoked = !self.guide.is_open() && self.settings.take_shortcut(&ctx);
+        let guide_invoked =
+            !settings_invoked && !self.settings.is_open() && self.guide.take_shortcuts(&ctx);
+        if !settings_invoked
+            && !guide_invoked
+            && !self.settings.is_open()
+            && !self.guide.is_open()
+            && let Some(dispatch) =
+                commands::canon().route(&ctx, &[self.mode.context()], |_edict| {
+                    CommandStatus::Enabled
+                })
+        {
+            self.apply(dispatch);
+        }
+        self.paint(ui);
+        if self.casebook != before {
+            self.scribe.mark();
+            self.ask();
+        } else if self.window.hours(Timestamp::now()) > DRIFT_H {
+            self.ask();
+        }
+        self.command_guide(&ctx);
+        self.show_settings(&ctx);
+        // The present moves; a watched Scope follows it a minute at a time.
+        if ctx.input(|input| input.focused) {
+            ctx.request_repaint_after(Duration::from_secs(60));
+        }
+    }
+
+    fn apply(&mut self, dispatch: CommandDispatch<'_, Edict>) {
+        match dispatch {
+            CommandDispatch::Invoke(Edict::LogIntake) => self.log_intake(),
+            CommandDispatch::Invoke(Edict::ShowScope) => self.mode = Mode::Scope,
+            CommandDispatch::Invoke(Edict::ShowLedger) => self.mode = Mode::Ledger,
+            CommandDispatch::Invoke(Edict::SwapReading) => {
+                self.reading = match self.reading {
+                    Reading::Amount => Reading::Concentration,
+                    Reading::Concentration => Reading::Amount,
+                };
+            }
+            CommandDispatch::Refused { reason, .. } => {
+                self.fault = Some(format!("UNAVAILABLE: {reason}"));
+            }
+        }
+    }
+
+    pub fn deadline(&self) -> Option<Instant> {
+        [self.configuration.deadline(), self.scribe.deadline()]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+
+    pub fn service(&mut self, now: Instant) -> bool {
+        let changed = self.configuration.service_deadline_reached(now);
+        if changed {
+            self.adopt_configuration();
+        }
+        if let Err(error) = self.scribe.tend(now, || self.casebook.clone()) {
+            self.fault = Some(format!("THE CASEBOOK WAS NOT SAVED: {error:#}"));
+            return true;
+        }
+        changed
+    }
+
+    pub fn water_frame(
+        &mut self,
+        ctx: &egui::Context,
+        pixels_per_point: f32,
+        tooltip_rects: &[egui::Rect],
+    ) -> brass_poolrooms::water::Frame {
+        self.water.frame(ctx, pixels_per_point, tooltip_rects, None)
+    }
+
+    fn adopt_configuration(&mut self) {
+        let live = self.configuration.live();
+        self.water.set_wetness(if live.living_water {
+            Wetness::Wet
+        } else {
+            Wetness::Dry
+        });
+        if (live.hours_back, live.hours_ahead) != (self.window.back_h, self.window.ahead_h) {
+            self.ask();
+        }
+    }
+
+    fn paint(&mut self, ui: &mut egui::Ui) {
+        let mut panels = std::mem::take(&mut self.panels);
+        let inspector = Inspector::new("druggie-controls")
+            .scroll_id("druggie-controls-scroll")
+            .show(ui, |ui| self.inspector(ui, &mut panels));
+        self.panels = panels;
+        inspector.agitate(&mut self.water);
+        let _center = egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(chrome::PAGE)
+                    .inner_margin(egui::Margin::same(14)),
+            )
+            .show(ui, |ui| self.chamber(ui));
+    }
+
+    fn chamber(&mut self, ui: &mut egui::Ui) {
+        let arena = ui.available_rect_before_wrap();
+        self.water.begin(Domain::shelf(arena));
+        match self.mode {
+            Mode::Ledger => {
+                dossier::show(ui, &self.ledger, &self.model, &self.digest, &mut self.water);
+            }
+            Mode::Scope if self.casebook.intake.is_empty() => self.first_contact(ui),
+            Mode::Scope => {
+                let traces: Vec<(&str, bool)> = self
+                    .ledger
+                    .substances
+                    .iter()
+                    .zip(&self.shown)
+                    .map(|(substance, shown)| (substance.abbreviation.as_str(), *shown))
+                    .collect();
+                let intakes: Vec<f64> = self
+                    .casebook
+                    .intake
+                    .iter()
+                    .map(|entry| self.window.hours(entry.at))
+                    .collect();
+                let _scope = Scope {
+                    outlook: self.outlook.as_ref(),
+                    window: self.window,
+                    now_h: self.window.hours(Timestamp::now()),
+                    zone: &self.zone,
+                    traces: &traces,
+                    reading: self.reading,
+                    intakes: &intakes,
+                    current: self
+                        .outlook
+                        .as_ref()
+                        .is_some_and(|outlook| outlook.serial == self.serial),
+                }
+                .show(ui);
+            }
+        }
+    }
+
+    fn first_contact(&mut self, ui: &mut egui::Ui) {
+        let arena = ui.available_rect_before_wrap();
+        let card = egui::Rect::from_center_size(
+            arena.center(),
+            egui::vec2(480.0_f32.min(arena.width()), 200.0_f32.min(arena.height())),
+        );
+        let _placed = ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
+            let _frame = egui::Frame::new()
+                .fill(chrome::SURFACE)
+                .stroke(egui::Stroke::new(1.0_f32, chrome::EDGE_STRONG))
+                .inner_margin(egui::Margin::same(20))
+                .show(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        let _title = ui.label(chrome::title("NOTHING IS LOGGED"));
+                        let _detail = ui.label(chrome::muted(
+                            "Log a coffee, a tea or a tablet and the Scope draws what remains \
+                             of it in a body like yours, hour by hour, with how sure the \
+                             evidence lets it be. The record stays on this machine.",
+                        ));
+                        ui.add_space(10.0);
+                        if plate(ui, "LOG AN INTAKE NOW", false, 220.0).clicked() {
+                            self.log_intake();
+                        }
+                    });
+                });
+        });
+    }
+
+    fn inspector(&mut self, ui: &mut egui::Ui, navigator: &mut PanelNavigator) {
+        ui.set_width(ui.available_width());
+        let _header = ApplicationHeader::new("DRUGGIE")
+            .settings_attention(self.configuration.fault().is_some())
+            .show(ui, &mut self.guide, &mut self.settings, &mut self.water);
+        ui.add_space(6.0);
+        let _modes = ui.horizontal(|ui| {
+            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+            for (mode, label) in [(Mode::Scope, "SCOPE"), (Mode::Ledger, "LEDGER")] {
+                let chosen = plate(ui, label, self.mode == mode, half);
+                if chosen.clicked() {
+                    self.water.click(chosen.rect);
+                    self.mode = mode;
+                }
+            }
+        });
+        if let Some(fault) = &self.fault {
+            let _fault = ui.label(chrome::TypeRole::Label.text(fault).color(chrome::HOT));
+        }
+        if !self.strays.is_empty() {
+            let _strays = ui.label(
+                chrome::TypeRole::Label
+                    .text(format!("NOT IN THE LEDGER: {}", self.strays.join(", ")))
+                    .color(chrome::HOT),
+            );
+        }
+        let mut panels = navigator.frame(ui.ctx());
+        let today = Timestamp::now().to_zoned_datetime(self.zone.clone()).date();
+
+        let now = panels.panel(ui, "now", "NOW", true, |ui| self.now(ui));
+        self.water.fold(now.wake);
+        let intakes = panels.panel(ui, "intakes", "INTAKES", true, |ui| self.intakes(ui, today));
+        self.water.fold(intakes.wake);
+        let subject = panels.panel(ui, "subject", "SUBJECT", true, |ui| self.subject(ui, today));
+        self.water.fold(subject.wake);
+        let factors = panels.panel(ui, "factors", "FACTORS", true, |ui| self.factors(ui, today));
+        self.water.fold(factors.wake);
+        let traces = panels.panel(ui, "traces", "TRACES", true, |ui| self.traces(ui));
+        self.water.fold(traces.wake);
+    }
+
+    fn now(&mut self, ui: &mut egui::Ui) {
+        let Some(outlook) = &self.outlook else {
+            let _waiting = ui.label(chrome::muted("RUNNING THE TWINS"));
+            return;
+        };
+        let now_h = self.window.hours(Timestamp::now());
+        let at = outlook
+            .grid
+            .iter()
+            .position(|hour| *hour >= now_h)
+            .unwrap_or(outlook.grid.len().saturating_sub(1));
+        for (substance, entry) in self.ledger.substances.iter().enumerate() {
+            if !self.shown[substance] {
+                continue;
+            }
+            let band = outlook.bands[substance].of(self.reading)[at];
+            datum(
+                ui,
+                &entry.name.to_uppercase(),
+                format!(
+                    "{}  [{} to {}]",
+                    scope::written(band[2], self.reading),
+                    scope::written(band[0], self.reading),
+                    scope::written(band[4], self.reading)
+                ),
+                scope::phosphor(substance),
+            );
+        }
+        let stage = match (&outlook.budget, outlook.twins) {
+            (Some(_), twins) => format!("{twins} TWINS, SPREAD APPORTIONED"),
+            (None, twins) => format!("{twins} TWINS, REFINING"),
+        };
+        let stage = ui.label(chrome::muted(stage));
+        let _card = glossary(
+            stage,
+            "Twin",
+            "One simulated body: a joint draw of everything the evidence leaves uncertain \
+             about people like you, your products and the occasion. The bands are where \
+             the middle 50 % and 90 % of Twins lie.",
+        );
+    }
+
+    fn subject(&mut self, ui: &mut egui::Ui, today: Date) {
+        let subject = &mut self.casebook.subject;
+        let mut sex = Some(usize::from(subject.sex == Sex::Male));
+        let spool = LabelSpool::new(&["FEMALE", "MALE"], &mut sex).show(ui, "sex");
+        self.water.spool(&spool);
+        subject.sex = if sex == Some(0) {
+            Sex::Female
+        } else {
+            Sex::Male
+        };
+        let _born = ui.horizontal(|ui| {
+            let _label = ui.label(chrome::eyebrow("BORN"));
+            let mut born = f64::from(subject.born);
+            let latest = f64::from(today.year() - 18);
+            let input = NumberInput::new(&mut born, 1900.0..=latest, 1.0, 0).show(ui);
+            self.water.number_input(&input);
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the input holds the year within its range"
+            )]
+            {
+                subject.born = born.round() as i16;
+            }
+        });
+        let _weight = ui.horizontal(|ui| {
+            let _label = ui.label(chrome::eyebrow("WEIGHT, KG"));
+            let input = NumberInput::new(&mut subject.weight_kg, 30.0..=300.0, 1.0, 0).show(ui);
+            self.water.number_input(&input);
+        });
+        let _scope = ui.label(chrome::muted(
+            "Adults who are not pregnant. Sex and age enter only through Factors the \
+             Ledger rules on.",
+        ));
+    }
+
+    fn factors(&mut self, ui: &mut egui::Ui, today: Date) {
+        for factor in &self.ledger.factors {
+            let name = ui.label(chrome::TypeRole::Label.text(factor.name.to_uppercase()));
+            let _card = glossary(name, &factor.name, &factor.glossary);
+            let declared: Vec<_> = factor
+                .level
+                .iter()
+                .filter(|level| level.implied.is_none())
+                .collect();
+            let modelled = self
+                .model
+                .effects()
+                .iter()
+                .any(|effect| self.ledger.factors[effect.factor].id == factor.id);
+            if !modelled {
+                let _idle = ui.label(chrome::muted("EXAMINED; NOT MODELLED. SEE THE LEDGER."));
+                continue;
+            }
+            if declared.is_empty() {
+                let _implied = ui.label(chrome::muted("FOLLOWS FROM THE SUBJECT"));
+                continue;
+            }
+            let names: Vec<String> = declared
+                .iter()
+                .map(|level| level.name.to_uppercase())
+                .collect();
+            let labels: Vec<&str> = names.iter().map(String::as_str).collect();
+            let held = self
+                .casebook
+                .holding
+                .iter()
+                .position(|holding| holding.factor == factor.id.as_str());
+            let mut chosen = held.and_then(|held| {
+                declared
+                    .iter()
+                    .position(|level| level.id.as_str() == self.casebook.holding[held].level)
+            });
+            let spool = LabelSpool::new(&labels, &mut chosen)
+                .allow_none(true)
+                .show(ui, ("factor", factor.id.as_str()));
+            self.water.spool(&spool);
+            match (held, chosen) {
+                (None, Some(level)) => self.casebook.holding.push(Holding {
+                    factor: factor.id.to_string(),
+                    level: declared[level].id.to_string(),
+                    since: None,
+                    until: None,
+                }),
+                (Some(held), None) => {
+                    let _dropped = self.casebook.holding.remove(held);
+                }
+                (Some(held), Some(level)) => {
+                    self.casebook.holding[held].level = declared[level].id.to_string();
+                }
+                (None, None) => {}
+            }
+            if let Some(holding) = self
+                .casebook
+                .holding
+                .iter_mut()
+                .find(|holding| holding.factor == factor.id.as_str())
+            {
+                for (label, bound) in [("SINCE", &mut holding.since), ("UNTIL", &mut holding.until)]
+                {
+                    let mut dated = bound.is_some();
+                    let tick = Checkbox::new(&mut dated, label)
+                        .size(MechanismSize::Small)
+                        .show(ui);
+                    self.water.checkbox(&tick);
+                    *bound = match (*bound, dated) {
+                        (_, false) => None,
+                        (None, true) => Some(today),
+                        (Some(date), true) => {
+                            let mut day = Day(date);
+                            let spool =
+                                DateSpool::new(&mut day, 1990..=i32::from(today.year()) + 1)
+                                    .show(ui, (label, factor.id.as_str()));
+                            self.water.date_spool(&spool);
+                            Some(day.0)
+                        }
+                    };
+                }
+            }
+        }
+        let stacked = self
+            .ledger
+            .factors
+            .iter()
+            .enumerate()
+            .filter(|(index, factor)| {
+                self.casebook
+                    .holding
+                    .iter()
+                    .any(|holding| holding.factor == factor.id.as_str())
+                    && self
+                        .model
+                        .effects()
+                        .iter()
+                        .any(|effect| effect.factor == *index)
+            })
+            .count();
+        if stacked > 1 {
+            let _stacked = ui.label(chrome::muted(format!(
+                "{stacked} FACTORS HELD TOGETHER. THEIR EFFECTS ARE MULTIPLIED; NO SOURCE TESTS \
+                 THE COMBINATION."
+            )));
+        }
+        let _scope = ui.label(chrome::muted(
+            "A Factor not listed was not examined. The LEDGER says what was.",
+        ));
+    }
+
+    fn intakes(&mut self, ui: &mut egui::Ui, today: Date) {
+        let logged = plate(ui, "LOG INTAKE", false, ui.available_width());
+        if logged.clicked() {
+            self.water.click(logged.rect);
+            self.log_intake();
+        }
+        let names: Vec<String> = self
+            .ledger
+            .vehicles
+            .iter()
+            .map(|vehicle| vehicle.name.to_uppercase())
+            .collect();
+        let labels: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut order: Vec<usize> = (0..self.casebook.intake.len()).collect();
+        order.sort_by_key(|&index| Reverse(self.casebook.intake[index].at));
+        let mut struck = None;
+        for index in order.into_iter().take(LISTED) {
+            let entry = &mut self.casebook.intake[index];
+            let held = self
+                .ledger
+                .vehicles
+                .position(&druggie_engine::ledger::Name::new(&entry.vehicle));
+            let local = entry.at.to_zoned_datetime(self.zone.clone());
+            let clock = if local.date() == today {
+                "%H:%M"
+            } else {
+                "%a %H:%M"
+            };
+            let title = format!(
+                "{}  {}  {} {}",
+                local.strftime(clock).to_string().to_uppercase(),
+                held.map_or_else(
+                    || entry.vehicle.to_uppercase(),
+                    |vehicle| names[vehicle].clone()
+                ),
+                entry.servings,
+                held.and_then(|vehicle| self.ledger.vehicles[vehicle]
+                    .serving
+                    .noun
+                    .split(' ')
+                    .next())
+                    .unwrap_or_default()
+                    .to_uppercase(),
+            );
+            let open = self.open == Some(entry.key);
+            let summary = plate(ui, &title, open, ui.available_width());
+            if summary.clicked() {
+                self.water.click(summary.rect);
+                self.open = (!open).then_some(entry.key);
+            }
+            if !open {
+                continue;
+            }
+            let _entry = ui.push_id(entry.key, |ui| {
+                let mut chosen = held;
+                let spool = LabelSpool::new(&labels, &mut chosen)
+                    .allow_none(held.is_none())
+                    .show(ui, "vehicle");
+                self.water.spool(&spool);
+                if chosen != held
+                    && let Some(vehicle) = chosen
+                {
+                    let vehicle = &self.ledger.vehicles[vehicle];
+                    entry.vehicle = vehicle.id.to_string();
+                    entry.servings = vehicle.serving.usual;
+                }
+                let mut day = Day(local.date());
+                let dated =
+                    DateSpool::new(&mut day, 2000..=i32::from(local.year()) + 1).show(ui, "day");
+                self.water.date_spool(&dated);
+                let mut hour = f64::from(local.hour());
+                let mut minute = f64::from(local.minute());
+                let _clock = ui.horizontal(|ui| {
+                    let _label = ui.label(chrome::eyebrow("AT"));
+                    let hours = NumberInput::new(&mut hour, 0.0..=23.0, 1.0, 0).show(ui);
+                    self.water.number_input(&hours);
+                    let minutes = NumberInput::new(&mut minute, 0.0..=59.0, 5.0, 0).show(ui);
+                    self.water.number_input(&minutes);
+                });
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "the inputs hold an hour and a minute within their ranges"
+                )]
+                let moved = day
+                    .0
+                    .at(hour.round() as i8, minute.round() as i8, 0, 0)
+                    .to_zoned_datetime(self.zone.clone());
+                if let Ok(moved) = moved
+                    && (moved.date(), moved.hour(), moved.minute())
+                        != (local.date(), local.hour(), local.minute())
+                {
+                    entry.at = moved.timestamp();
+                }
+                let _amount = ui.horizontal(|ui| {
+                    if let Some(vehicle) = chosen.map(|vehicle| &self.ledger.vehicles[vehicle]) {
+                        let step = vehicle.serving.step;
+                        let input = NumberInput::new(
+                            &mut entry.servings,
+                            step..=400.0 * step,
+                            step,
+                            usize::from(step.fract() != 0.0),
+                        )
+                        .show(ui);
+                        self.water.number_input(&input);
+                        let _noun = ui.label(chrome::muted(vehicle.serving.noun.to_uppercase()));
+                    }
+                });
+                let _tail = ui.horizontal(|ui| {
+                    let fed = Checkbox::new(&mut entry.fed, "WITH FOOD")
+                        .size(MechanismSize::Small)
+                        .show(ui);
+                    self.water.checkbox(&fed);
+                    let strike = Monoglyph::symbol(Symbol::Delete).show(ui);
+                    self.water.monoglyph(&strike);
+                    if strike.clicked() {
+                        struck = Some(index);
+                    }
+                });
+            });
+        }
+        if let Some(index) = struck {
+            let _struck = self.casebook.intake.remove(index);
+        }
+    }
+
+    fn traces(&mut self, ui: &mut egui::Ui) {
+        let mut reading = Some(usize::from(self.reading == Reading::Concentration));
+        let spool = LabelSpool::new(
+            &["AMOUNT IN THE BODY", "PLASMA CONCENTRATION"],
+            &mut reading,
+        )
+        .show(ui, "reading");
+        self.water.spool(&spool);
+        self.reading = if reading == Some(1) {
+            Reading::Concentration
+        } else {
+            Reading::Amount
+        };
+        for (substance, entry) in self.ledger.substances.iter().enumerate() {
+            let _row = ui.horizontal(|ui| {
+                let (swatch, _) =
+                    ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(swatch, 1.0, scope::phosphor(substance));
+                let label = entry.name.to_uppercase();
+                let tick = Checkbox::new(&mut self.shown[substance], &label)
+                    .size(MechanismSize::Small)
+                    .show(ui);
+                self.water.checkbox(&tick);
+                let _card = glossary(tick.into_response(), &entry.name, &entry.glossary);
+            });
+        }
+    }
+
+    fn command_guide(&mut self, ctx: &egui::Context) {
+        let groups = match self.mode {
+            Mode::Scope => &commands::SCOPE_GUIDE_GROUPS[..],
+            Mode::Ledger => &commands::LEDGER_GUIDE_GROUPS[..],
+        };
+        self.guide.show(
+            ctx,
+            commands::canon(),
+            &[self.mode.context()],
+            |scope| match scope {
+                commands::Context::Scope => "SCOPE",
+                commands::Context::Ledger => "LEDGER",
+            },
+            |_edict| CommandStatus::Enabled,
+            groups,
+        );
+    }
+
+    fn show_settings(&mut self, ctx: &egui::Context) {
+        let live = self.configuration.live();
+        let (mut living_water, mut font_scale) = (live.living_water, live.font_scale);
+        let (mut hours_back, mut hours_ahead) = (live.hours_back, live.hours_ahead);
+        let fault = self.configuration.fault().map(ToString::to_string);
+        let file = fault
+            .as_deref()
+            .map_or_else(
+                || SettingsFile::ready(self.configuration.path()),
+                |fault| SettingsFile::fault(self.configuration.path(), fault),
+            )
+            .reloading(self.configuration.reload_pending())
+            .reloadable(self.configuration.fault().is_some() || self.configuration.settled());
+        let response = self
+            .settings
+            .show(ctx, &mut self.water, Some(file), |settings| {
+                settings.group("APPEARANCE");
+                let _font_scale = settings.font_size(&mut font_scale);
+                let _water = settings.boolean(WATER, &mut living_water);
+                settings.group("SCOPE");
+                let _back = settings.number(HOURS_BACK, &mut hours_back, BACK, 1.0, 0);
+                let _ahead = settings.number(HOURS_AHEAD, &mut hours_ahead, AHEAD, 1.0, 0);
+            });
+        let revised = self.configuration.revise(|configuration| {
+            configuration.font_scale = font_scale;
+            configuration.living_water = living_water;
+            configuration.hours_back = hours_back;
+            configuration.hours_ahead = hours_ahead;
+        });
+        match revised {
+            Ok(true) => {
+                chrome::set_font_scale(ctx, font_scale);
+                self.adopt_configuration();
+            }
+            Ok(false) => {}
+            Err(error) => self.fault = Some(format!("SETTINGS: {error:#}")),
+        }
+        if response.reload_requested()
+            && let Err(error) = self.configuration.request_reload()
+        {
+            self.fault = Some(format!("SETTINGS: {error:#}"));
+        }
+    }
+}
+
+impl Drop for Druggie {
+    fn drop(&mut self) {
+        // An edit younger than the settle interval has not been inscribed.
+        if self.scribe.deadline().is_some() {
+            let _flushed = self.scribe.flush(self.casebook.clone());
+        }
+    }
+}
+
+#[cfg(feature = "egui-test")]
+#[derive(serde::Serialize)]
+pub struct Observation {
+    contract: &'static str,
+    mode: &'static str,
+    intakes: usize,
+    /// Twins behind the outlook that answers the Casebook as it stands.
+    twins: usize,
+    apportioned: bool,
+    strays: usize,
+}
+
+#[cfg(feature = "egui-test")]
+impl Druggie {
+    pub fn observe(&self) -> Observation {
+        let current = self
+            .outlook
+            .as_ref()
+            .filter(|outlook| outlook.serial == self.serial);
+        Observation {
+            contract: druggie_contract::UI_FINGERPRINT,
+            mode: match self.mode {
+                Mode::Scope => "scope",
+                Mode::Ledger => "ledger",
+            },
+            intakes: self.casebook.intake.len(),
+            twins: current.map_or(0, |outlook| outlook.twins),
+            apportioned: current.is_some_and(|outlook| outlook.budget.is_some()),
+            strays: self.strays.len(),
+        }
+    }
+}

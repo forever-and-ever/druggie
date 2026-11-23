@@ -1,108 +1,190 @@
-seal 6bdf14b5315df0232a3d59bc9d584e23b1faa14eed7b4b51b9cfb0990b5aba8b
-chains 4 tune 600 draws 500 depth 8 seed 20261122
-coordinates 39 studies 2 arms 2 plans 6
-divergences 10 gradients 74616 seconds 528
-worst split R-hat 1.030; least effective sample size 153
-  coordinate 31: R-hat 1.030, effective sample size 153
-  coordinate 35: R-hat 1.021, effective sample size 275
+seal 525d5b581a6b523bc5a5c822f9f82a7378359df97ad06c3524a540e094537ec1
+chains 4 tune 1000 draws 1500 depth 8 seed 20261122
+coordinates 50 studies 13 arms 18 plans 28
+divergences 44 gradients 152622 seconds 2295
+courses abandoned as too stiff 20
+worst split R-hat 1.013; least effective sample size 540
+  coordinate 33: R-hat 1.013, effective sample size 540
 
 quantity | posterior median [5 %, 95 %]
-clearance caffeine L/h | 8.3789 [6.4086, 11.8134]
-volume caffeine L | 47.3760 [37.1061, 58.4143]
+clearance caffeine L/h | 7.3877 [6.4111, 8.5548]
+volume caffeine L | 43.8963 [40.3250, 47.7699]
 bioavailability caffeine | 1.0000 [1.0000, 1.0000]
-clearance paraxanthine L/h | 8.2880 [6.0879, 11.2617]
-volume paraxanthine L | 38.7433 [31.7883, 48.9555]
+clearance paraxanthine L/h | 8.2102 [6.7688, 9.9764]
+volume paraxanthine L | 44.9760 [37.2151, 53.4890]
 bioavailability paraxanthine | 1.0000 [1.0000, 1.0000]
-clearance theobromine L/h | 4.5563 [3.3440, 6.0368]
-volume theobromine L | 47.7881 [37.2255, 59.6191]
+clearance theobromine L/h | 4.4045 [3.2950, 5.8841]
+volume theobromine L | 47.8412 [37.5721, 60.8176]
 bioavailability theobromine | 1.0000 [1.0000, 1.0000]
-clearance theophylline L/h | 3.5906 [2.6903, 4.8808]
-volume theophylline L | 32.8147 [26.0331, 40.8795]
+clearance theophylline L/h | 3.5782 [2.7811, 4.5990]
+volume theophylline L | 32.5595 [25.7758, 41.1969]
 bioavailability theophylline | 1.0000 [1.0000, 1.0000]
-share caffeine-n3 | 0.7438 [0.4839, 0.8980]
-carriage caffeine-n3 | 0.8870 [0.5849, 0.9762]
-share caffeine-n1 | 0.0998 [0.0323, 0.2830]
-carriage caffeine-n1 | 0.7950 [0.4217, 0.9540]
-share caffeine-n7 | 0.0503 [0.0152, 0.1529]
-carriage caffeine-n7 | 0.7955 [0.4268, 0.9564]
-share caffeine-other | 0.0513 [0.0149, 0.1536]
-carriage caffeine-other | 0.4752 [0.0648, 0.9204]
-share caffeine-renal | 0.0203 [0.0060, 0.0660]
+share caffeine-n3 | 0.8048 [0.7284, 0.8553]
+carriage caffeine-n3 | 0.9528 [0.9162, 0.9823]
+share caffeine-n1 | 0.1017 [0.0710, 0.1413]
+carriage caffeine-n1 | 0.8897 [0.6824, 0.9701]
+share caffeine-n7 | 0.0385 [0.0295, 0.0497]
+carriage caffeine-n7 | 0.8590 [0.5915, 0.9649]
+share caffeine-other | 0.0355 [0.0129, 0.1034]
+carriage caffeine-other | 0.7472 [0.1905, 0.9591]
+share caffeine-renal | 0.0121 [0.0046, 0.0296]
 carriage caffeine-renal | 0.0000 [0.0000, 0.0000]
-share paraxanthine-metabolism | 0.9022 [0.7045, 0.9713]
-carriage paraxanthine-metabolism | 0.7174 [0.3451, 0.9325]
-share paraxanthine-renal | 0.0978 [0.0287, 0.2955]
+share paraxanthine-metabolism | 0.9099 [0.7448, 0.9746]
+carriage paraxanthine-metabolism | 0.7906 [0.5049, 0.9400]
+share paraxanthine-renal | 0.0901 [0.0254, 0.2552]
 carriage paraxanthine-renal | 0.0000 [0.0000, 0.0000]
-share theobromine-metabolism | 0.8537 [0.6160, 0.9573]
-carriage theobromine-metabolism | 0.5627 [0.1915, 0.8449]
-share theobromine-renal | 0.1463 [0.0427, 0.3840]
+share theobromine-metabolism | 0.8523 [0.5987, 0.9584]
+carriage theobromine-metabolism | 0.5059 [0.1622, 0.8490]
+share theobromine-renal | 0.1477 [0.0416, 0.4013]
 carriage theobromine-renal | 0.0000 [0.0000, 0.0000]
-share theophylline-metabolism | 0.8607 [0.6186, 0.9606]
-carriage theophylline-metabolism | 0.7845 [0.4356, 0.9526]
-share theophylline-renal | 0.1393 [0.0394, 0.3814]
+share theophylline-metabolism | 0.8607 [0.5982, 0.9625]
+carriage theophylline-metabolism | 0.7828 [0.4044, 0.9523]
+share theophylline-renal | 0.1393 [0.0375, 0.4018]
 carriage theophylline-renal | 0.0000 [0.0000, 0.0000]
-half-occupancy umol/L | 47.2099 [13.3702, 190.3305]
-turnover half-life h | 38.7936 [28.4313, 51.7247]
-absorption solution /h | 4.0937 [1.2694, 12.6094]
-absorption solid /h | 2.4836 [0.7854, 7.7909]
-fed multiplier | 0.4978 [0.1986, 1.2463]
-spread enzyme | 0.3179 [0.0558, 0.4703]
-spread private | 0.2782 [0.0260, 0.6447]
-spread volume | 0.0667 [0.0056, 0.2189]
-spread occasion | 0.5671 [0.0601, 1.5829]
-spread wander | 0.1711 [0.0325, 0.3121]
-spread cohort | 0.1644 [0.0163, 0.5060]
-effect smoking heavy on Enzyme | 1.7129 [1.2627, 2.2764]
+half-occupancy umol/L | 63.7439 [40.6164, 142.0072]
+turnover half-life h | 38.6619 [28.9758, 51.1984]
+absorption solution /h | 4.0367 [1.3458, 12.8742]
+absorption solid /h | 6.1498 [4.9293, 7.6391]
+fed multiplier | 0.5136 [0.2110, 1.2650]
+clearance exponent | 0.4881 [0.1695, 0.8108]
+volume exponent | 0.8770 [0.5870, 1.1599]
+spread enzyme | 0.3226 [0.1544, 0.3997]
+spread private | 0.5798 [0.2909, 0.8721]
+spread volume | 0.2219 [0.1962, 0.2528]
+spread occasion | 0.6860 [0.5319, 0.9082]
+spread wander | 0.1720 [0.0229, 0.3095]
+spread cohort | 0.1125 [0.0177, 0.2289]
+spread build | 0.0929 [0.0126, 0.1893]
+effect sex female on Abundance | 0.8229 [0.6699, 1.0033]
+effect smoking light on Abundance | 1.4086 [0.9847, 1.9775]
+effect smoking heavy on Abundance | 1.6341 [1.3625, 1.9641]
+effect oral-contraceptive combined on Abundance | 0.6114 [0.5005, 0.7538]
+effect oral-contraceptive combined on Absorption | 0.5272 [0.3615, 0.7861]
+effect fluvoxamine daily-100 on Catalysis | 0.1065 [0.0352, 0.1833]
+effect fluvoxamine daily-200 on Catalysis | 0.0360 [0.0073, 0.0896]
+effect cimetidine gram-daily on Catalysis | 0.6212 [0.4702, 0.8131]
+effect cirrhosis established on Abundance | 0.5653 [0.4094, 0.7914]
 
 coordinate | prior median | posterior median [5 %, 95 %]
-Clearance(0) | 8.0000 | 8.3789 [6.4086, 11.8134]
-Volume(0) | 42.0000 | 47.3760 [37.1061, 58.4143]
-Clearance(1) | 8.0000 | 8.2880 [6.0879, 11.2617]
-Volume(1) | 45.0000 | 38.7433 [31.7883, 48.9555]
-Clearance(2) | 5.0000 | 4.5563 [3.3440, 6.0368]
-Volume(2) | 45.0000 | 47.7881 [37.2255, 59.6191]
-Clearance(3) | 3.5000 | 3.5906 [2.6903, 4.8808]
-Volume(3) | 32.0000 | 32.8147 [26.0331, 40.8795]
-Share(0) | 0.7800 | 0.7269 [0.2747, 1.9351]
-Carriage(0) | 0.9000 | 0.8870 [0.5849, 0.9762]
-Share(1) | 0.1000 | 0.0992 [0.0392, 0.2683]
-Carriage(1) | 0.8000 | 0.7950 [0.4217, 0.9540]
-Share(2) | 0.0500 | 0.0506 [0.0190, 0.1349]
-Carriage(2) | 0.8000 | 0.7955 [0.4268, 0.9564]
-Share(3) | 0.0500 | 0.0515 [0.0181, 0.1386]
-Carriage(3) | 0.5000 | 0.4752 [0.0648, 0.9204]
-Share(4) | 0.0200 | 0.0203 [0.0074, 0.0540]
-Share(5) | 0.9000 | 0.9012 [0.3422, 2.3995]
-Carriage(5) | 0.7000 | 0.7174 [0.3451, 0.9325]
-Share(6) | 0.1000 | 0.0991 [0.0378, 0.2561]
-Share(7) | 0.8500 | 0.8589 [0.3051, 2.3257]
-Carriage(7) | 0.5000 | 0.5627 [0.1915, 0.8449]
-Share(8) | 0.1500 | 0.1454 [0.0544, 0.3701]
-Share(9) | 0.8700 | 0.8404 [0.3296, 2.2221]
-Carriage(9) | 0.8000 | 0.7845 [0.4356, 0.9526]
-Share(10) | 0.1300 | 0.1360 [0.0518, 0.3467]
-HalfOccupancy | 30.0000 | 47.2099 [13.3702, 190.3305]
-Turnover | 38.6000 | 38.7936 [28.4313, 51.7247]
-Absorption(0) | 4.0000 | 4.0937 [1.2694, 12.6094]
-Absorption(1) | 2.5000 | 2.4836 [0.7854, 7.7909]
-Fed | 0.5000 | 0.4978 [0.1986, 1.2463]
-Spread(Enzyme) | 0.5396 | 0.3179 [0.0558, 0.4703]
-Spread(Private) | 0.3372 | 0.2782 [0.0260, 0.6447]
-Spread(Volume) | 0.2023 | 0.0667 [0.0056, 0.2189]
-Spread(Occasion) | 0.5396 | 0.5671 [0.0601, 1.5829]
-Spread(Wander) | 0.1686 | 0.1711 [0.0325, 0.3121]
-Spread(Cohort) | 0.2023 | 0.1644 [0.0163, 0.5060]
-Effect(0) | 1.5000 | 1.7129 [1.2627, 2.2764]
-discord | 0.0662 [0.0050, 0.1879]
+Clearance(0) | 8.0000 | 7.3877 [6.4111, 8.5548]
+Volume(0) | 42.0000 | 43.8963 [40.3250, 47.7699]
+Clearance(1) | 8.0000 | 8.2102 [6.7688, 9.9764]
+Volume(1) | 45.0000 | 44.9760 [37.2151, 53.4890]
+Clearance(2) | 5.0000 | 4.4045 [3.2950, 5.8841]
+Volume(2) | 45.0000 | 47.8412 [37.5721, 60.8176]
+Clearance(3) | 3.5000 | 3.5782 [2.7811, 4.5990]
+Volume(3) | 32.0000 | 32.5595 [25.7758, 41.1969]
+Share(0) | 0.7800 | 1.0037 [0.5575, 1.7881]
+Carriage(0) | 0.9000 | 0.9528 [0.9162, 0.9823]
+Share(1) | 0.1000 | 0.1265 [0.0712, 0.2306]
+Carriage(1) | 0.8000 | 0.8897 [0.6824, 0.9701]
+Share(2) | 0.0500 | 0.0480 [0.0272, 0.0850]
+Carriage(2) | 0.8000 | 0.8590 [0.5915, 0.9649]
+Share(3) | 0.0500 | 0.0449 [0.0178, 0.1175]
+Carriage(3) | 0.5000 | 0.7472 [0.1905, 0.9591]
+Share(4) | 0.0200 | 0.0149 [0.0061, 0.0346]
+Share(5) | 0.9000 | 0.9541 [0.3816, 2.5578]
+Carriage(5) | 0.7000 | 0.7906 [0.5049, 0.9400]
+Share(6) | 0.1000 | 0.0930 [0.0352, 0.2375]
+Share(7) | 0.8500 | 0.8628 [0.3249, 2.2818]
+Carriage(7) | 0.5000 | 0.5059 [0.1622, 0.8490]
+Share(8) | 0.1500 | 0.1506 [0.0563, 0.4117]
+Share(9) | 0.8700 | 0.8372 [0.3074, 2.2591]
+Carriage(9) | 0.8000 | 0.7828 [0.4044, 0.9523]
+Share(10) | 0.1300 | 0.1353 [0.0515, 0.3717]
+HalfOccupancy | 30.0000 | 63.7439 [40.6164, 142.0072]
+Turnover | 38.6000 | 38.6619 [28.9758, 51.1984]
+Absorption(0) | 4.0000 | 4.0367 [1.3458, 12.8742]
+Absorption(1) | 2.5000 | 6.1498 [4.9293, 7.6391]
+Fed | 0.5000 | 0.5136 [0.2110, 1.2650]
+ClearanceExponent | 0.7500 | 0.4881 [0.1695, 0.8108]
+VolumeExponent | 1.0000 | 0.8770 [0.5870, 1.1599]
+Spread(Enzyme) | 0.5396 | 0.3226 [0.1544, 0.3997]
+Spread(Private) | 0.3372 | 0.5798 [0.2909, 0.8721]
+Spread(Volume) | 0.2023 | 0.2219 [0.1962, 0.2528]
+Spread(Occasion) | 0.5396 | 0.6860 [0.5319, 0.9082]
+Spread(Wander) | 0.0809 | 0.1720 [0.0229, 0.3095]
+Spread(Cohort) | 0.2023 | 0.1125 [0.0177, 0.2289]
+Spread(Build) | 0.1349 | 0.0929 [0.0126, 0.1893]
+Effect(0) | 0.8600 | 0.8229 [0.6699, 1.0033]
+Effect(1) | 1.3800 | 1.4086 [0.9847, 1.9775]
+Effect(2) | 1.7500 | 1.6341 [1.3625, 1.9641]
+Effect(3) | 0.6900 | 0.6114 [0.5005, 0.7538]
+Effect(4) | 1.0000 | 0.5272 [0.3615, 0.7861]
+Effect(5) | 1.0000 | 0.1065 [0.0352, 0.1833]
+Effect(6) | 1.0000 | 0.0360 [0.0073, 0.0896]
+Effect(7) | 1.0000 | 0.6212 [0.4702, 0.8131]
+Effect(8) | 1.0000 | 0.5653 [0.4094, 0.7914]
+discord | 0.1134 [0.0879, 0.1483]
 
 term | role | printed | posterior median [5 %, 95 %] | standardised miss
-faber2004/smoking caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 2.4700 | 2.7662 [2.0192, 3.8729] | -0.31
-faber2004/abstinent caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.5300 | 1.7543 [1.3698, 2.3281] | -0.45
-lelo1986a/caffeine caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.8779 | 1.5871 [1.2285, 2.1052] | +0.46
-lelo1986a/caffeine caffeine HalfLife(Hours) | fit | 3.9082 | 4.2408 [3.1125, 5.9664] | -0.22
-lelo1986a/paraxanthine paraxanthine Clearance(MillilitresPerMinutePerKilogram) | fit | 2.0329 | 1.8968 [1.4547, 2.5992] | +0.18
-lelo1986a/paraxanthine paraxanthine HalfLife(Hours) | fit | 3.0017 | 3.3663 [2.5745, 4.5090] | -0.36
-lelo1986a/theobromine theobromine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.1384 | 1.0398 [0.7633, 1.3349] | +0.30
-lelo1986a/theobromine theobromine HalfLife(Hours) | fit | 7.0285 | 7.7026 [5.6818, 10.4721] | -0.25
-lelo1986a/theophylline theophylline Clearance(MillilitresPerMinutePerKilogram) | fit | 0.9050 | 0.8267 [0.6408, 1.0707] | +0.28
-lelo1986a/theophylline theophylline HalfLife(Hours) | fit | 6.0477 | 6.4807 [4.9347, 8.6681] | -0.21
+abernethy1985/on-pill caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.0096 | 0.9071 [0.7711, 1.1105] | +0.41
+abernethy1985/on-pill caffeine HalfLife(Hours) | fit | 7.7464 | 7.6009 [6.1316, 9.3962] | +0.07
+abernethy1985/on-pill caffeine Peak(MilligramsPerLitre) | fit | 3.9102 | 3.8904 [3.5557, 4.3889] | -0.01
+abernethy1985/on-pill caffeine PeakTime(Hours) | fit | 1.3523 | 1.1866 [0.9340, 1.6309] | +0.47
+abernethy1985/off-pill caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.6554 | 1.4092 [1.1897, 1.6469] | +0.71
+abernethy1985/off-pill caffeine HalfLife(Hours) | fit | 5.0742 | 4.7930 [3.9395, 5.7824] | +0.22
+abernethy1985/off-pill caffeine Peak(MilligramsPerLitre) | fit | 4.0281 | 4.0297 [3.6980, 4.5221] | -0.02
+abernethy1985/off-pill caffeine PeakTime(Hours) | fit | 0.7900 | 0.7718 [0.6651, 0.9468] | +0.05
+abernethy1985a/obese caffeine Volume(Litres) | fit | 66.2272 | 61.6935 [52.8753, 71.0558] | +0.38
+abernethy1985a/obese caffeine Clearance(MillilitresPerMinute) | fit | 124.6972 | 160.1570 [135.3396, 190.3462] | -1.15
+abernethy1985a/lean caffeine Volume(Litres) | fit | 41.6685 | 36.7472 [32.8750, 39.8494] | +0.71
+abernethy1985a/lean caffeine Clearance(MillilitresPerMinute) | fit | 99.6183 | 102.0009 [92.1174, 114.1357] | -0.12
+broughton1981/before caffeine Clearance(LitresPerHour) | fit | 5.5600 | 5.3402 [4.8881, 5.9766] | +0.14
+broughton1981/before caffeine HalfLife(Hours) | fit | 4.5500 | 4.6706 [4.1058, 5.2387] | -0.08
+broughton1981/on-cimetidine caffeine Clearance(LitresPerHour) | fit | 3.6100 | 3.5342 [2.8527, 4.3804] | +0.06
+broughton1981/on-cimetidine caffeine HalfLife(Hours) | fit | 7.8900 | 7.4320 [5.7495, 9.8376] | +0.16
+culmmerdek2005/alone caffeine Peak(MilligramsPerLitre) | fit | 5.6705 | 4.5786 [4.2070, 5.0494] | +1.16
+culmmerdek2005/alone caffeine PeakTime(Hours) | fit | 0.9761 | 0.6661 [0.5775, 0.7895] | +1.32
+culmmerdek2005/alone caffeine HalfLife(Hours) | fit | 4.6235 | 4.6989 [4.1633, 5.5510] | -0.08
+culmmerdek2005/alone caffeine Clearance(MillilitresPerMinute) | fit | 95.9846 | 110.1242 [99.2652, 122.3279] | -0.59
+culmmerdek2005/alone paraxanthine Area { from_h: 0.0, to_h: Some(24.0), unit: MilligramHoursPerLitre } | fit | 26.1525 | 19.8824 [17.1859, 22.6249] | +1.46
+culmmerdek2005/blocked caffeine HalfLife(Hours) | fit | 49.8695 | 41.2117 [30.0533, 55.3355] | +0.57
+culmmerdek2005/blocked caffeine Clearance(MillilitresPerMinute) | fit | 7.8685 | 13.9275 [10.8217, 19.6952] | -1.79
+culmmerdek2005/blocked paraxanthine Area { from_h: 0.0, to_h: Some(24.0), unit: MilligramHoursPerLitre } | fit | 7.9679 | 6.8949 [5.1472, 8.8951] | +0.45
+denaro1990/placebo caffeine Clearance(LitresPerHourPerKilogram) | fit | 0.1090 | 0.0942 [0.0842, 0.1068] | +0.62
+denaro1990/placebo caffeine HalfLife(Hours) | fit | 3.7754 | 4.4474 [3.9531, 5.0668] | -0.62
+denaro1990/low caffeine Clearance(LitresPerHourPerKilogram) | fit | 0.0668 | 0.0798 [0.0723, 0.0888] | -0.74
+denaro1990/low caffeine HalfLife(Hours) | fit | 5.9004 | 5.0840 [4.5098, 5.8773] | +0.49
+denaro1990/high caffeine Clearance(LitresPerHourPerKilogram) | fit | 0.0509 | 0.0589 [0.0470, 0.0725] | -0.47
+denaro1990/high caffeine HalfLife(Hours) | fit | 8.4110 | 6.8564 [5.3948, 9.1167] | +0.56
+desmond1980/healthy caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.3184 | 1.5564 [1.3821, 1.7464] | -0.79
+desmond1980/healthy caffeine HalfLife(Hours) | fit | 4.7214 | 3.8781 [3.4255, 4.4932] | +0.77
+desmond1980/cirrhotic caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 0.8538 | 1.0506 [0.8075, 1.4077] | -0.79
+desmond1980/cirrhotic caffeine HalfLife(Hours) | fit | 5.8240 | 5.9044 [4.3349, 7.7523] | -0.03
+faber2004/smoking caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 2.4700 | 2.3479 [1.9975, 2.7651] | +0.21
+faber2004/abstinent caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.5300 | 1.4678 [1.3535, 1.6354] | +0.17
+jeppesen1996/alone caffeine Clearance(MillilitresPerMinute) | fit | 107.0000 | 96.4635 [88.7887, 107.1287] | +0.41
+jeppesen1996/alone caffeine HalfLife(Hours) | fit | 5.0000 | 4.5154 [4.0266, 5.1026] | +0.33
+jeppesen1996/blocked caffeine Clearance(MillilitresPerMinute) | fit | 21.0000 | 19.1826 [14.1206, 25.4216] | +0.31
+jeppesen1996/blocked caffeine HalfLife(Hours) | fit | 31.0000 | 25.9628 [19.1406, 36.3637] | +0.50
+kaplan1997/low caffeine Peak(MilligramsPerLitre) | fit | 6.7951 | 5.4840 [5.0318, 5.9947] | +1.21
+kaplan1997/low caffeine PeakTime(Hours) | fit | 0.5861 | 0.6632 [0.5780, 0.7808] | -0.52
+kaplan1997/low caffeine HalfLife(Hours) | fit | 3.6069 | 5.1096 [4.4998, 5.9560] | -1.34
+kaplan1997/low caffeine Clearance(MillilitresPerMinute) | fit | 115.9234 | 91.6339 [82.1671, 103.8627] | +1.02
+kaplan1997/low paraxanthine Area { from_h: 0.0, to_h: Some(8.0), unit: MilligramHoursPerLitre } | fit | 9.3197 | 8.2956 [7.1554, 9.7028] | +0.50
+kaplan1997/low theophylline Area { from_h: 0.0, to_h: Some(8.0), unit: MilligramHoursPerLitre } | fit | 0.9449 | 0.6550 [0.5529, 0.8132] | +1.43
+kaplan1997/high caffeine Peak(MilligramsPerLitre) | fit | 16.6578 | 11.0941 [10.2064, 12.1230] | +2.30
+kaplan1997/high caffeine PeakTime(Hours) | fit | 0.4617 | 0.7000 [0.6027, 0.8213] | -1.93
+kaplan1997/high caffeine HalfLife(Hours) | fit | 4.3410 | 6.1487 [5.1029, 7.6221] | -1.28
+kaplan1997/high caffeine Clearance(MillilitresPerMinute) | fit | 91.0193 | 75.5484 [64.8681, 89.6531] | +0.74
+kaplan1997/high paraxanthine Area { from_h: 0.0, to_h: Some(8.0), unit: MilligramHoursPerLitre } | fit | 17.0076 | 14.7755 [12.3080, 17.9183] | +0.58
+kaplan1997/high theophylline Area { from_h: 0.0, to_h: Some(8.0), unit: MilligramHoursPerLitre } | fit | 1.5645 | 1.1922 [0.9714, 1.5012] | +1.00
+lelo1986a/caffeine caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.8779 | 1.3627 [1.2107, 1.5241] | +1.34
+lelo1986a/caffeine caffeine HalfLife(Hours) | fit | 3.9082 | 4.5081 [3.9359, 5.3192] | -0.52
+lelo1986a/paraxanthine paraxanthine Clearance(MillilitresPerMinutePerKilogram) | fit | 2.0329 | 1.7901 [1.4883, 2.1506] | +0.51
+lelo1986a/paraxanthine paraxanthine HalfLife(Hours) | fit | 3.0017 | 4.0485 [3.0911, 5.1204] | -0.96
+lelo1986a/theobromine theobromine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.1384 | 0.9669 [0.7343, 1.2374] | +0.57
+lelo1986a/theobromine theobromine HalfLife(Hours) | fit | 7.0285 | 7.8894 [5.9849, 11.1041] | -0.38
+lelo1986a/theophylline theophylline Clearance(MillilitresPerMinutePerKilogram) | fit | 0.9050 | 0.7561 [0.5947, 0.9673] | +0.67
+lelo1986a/theophylline theophylline HalfLife(Hours) | fit | 6.0477 | 6.8609 [5.2582, 8.7007] | -0.39
+lelo1986b/steady caffeine Area { from_h: 48.0, to_h: Some(56.0), unit: MilligramHoursPerLitre } | fit | 19.4647 | 32.2555 [28.0544, 37.5688] | -1.80
+lelo1986b/steady paraxanthine Area { from_h: 48.0, to_h: Some(56.0), unit: MilligramHoursPerLitre } | fit | 15.7903 | 19.3679 [16.1909, 23.8557] | -0.77
+lelo1986b/steady theobromine Area { from_h: 48.0, to_h: Some(56.0), unit: MilligramHoursPerLitre } | fit | 3.5113 | 4.1854 [3.1997, 5.6019] | -0.59
+lelo1986b/steady theophylline Area { from_h: 48.0, to_h: Some(56.0), unit: MilligramHoursPerLitre } | fit | 1.5369 | 2.1646 [1.7219, 2.5780] | -1.24
+parsons1978/smoking caffeine HalfLife(Hours) | fit | 3.5000 | 3.5907 [2.9096, 4.3351] | -0.10
+parsons1978/not-smoking caffeine HalfLife(Hours) | fit | 6.0000 | 5.7805 [5.0458, 6.5840] | +0.14
+patwardhan1980/on-pill caffeine HalfLife(Hours) | fit | 10.3027 | 7.8769 [6.3037, 9.5782] | +0.95
+patwardhan1980/on-pill caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 0.7635 | 0.8043 [0.6948, 0.9784] | -0.26
+patwardhan1980/off-pill caffeine HalfLife(Hours) | fit | 6.0033 | 4.9742 [4.2203, 5.8792] | +0.67
+patwardhan1980/off-pill caffeine Clearance(MillilitresPerMinutePerKilogram) | fit | 1.2553 | 1.2288 [1.0791, 1.4164] | +0.09

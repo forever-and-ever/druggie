@@ -118,3 +118,39 @@ impl Deviation {
         }
     }
 }
+
+/// The power to which a size ratio is raised: fixed, or normal about a mean.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Exponent {
+    Exactly { exactly: f64 },
+    Normal { mean: f64, sd: f64 },
+}
+
+impl Exponent {
+    pub const fn mean(self) -> f64 {
+        match self {
+            Self::Exactly { exactly } => exactly,
+            Self::Normal { mean, .. } => mean,
+        }
+    }
+
+    /// Standard deviation; `None` for a fixed exponent.
+    pub const fn deviation(self) -> Option<f64> {
+        match self {
+            Self::Exactly { .. } => None,
+            Self::Normal { sd, .. } => Some(sd),
+        }
+    }
+
+    pub(super) fn check(self, subject: impl Display) -> Result<(), Fault> {
+        match self {
+            Self::Exactly { exactly } if exactly.is_finite() => Ok(()),
+            Self::Normal { mean, sd } if mean.is_finite() && sd.is_finite() && sd > 0.0 => Ok(()),
+            _ => Err(Fault::invalid(
+                subject,
+                "needs a finite exponent, and a positive deviation when uncertain",
+            )),
+        }
+    }
+}

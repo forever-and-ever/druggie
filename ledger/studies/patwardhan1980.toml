@@ -1,0 +1,74 @@
+design = "Parallel groups given one oral dose: nine women on oral contraceptives, nine women on none, and thirteen men."
+audit = "Read from the abstract by the ledger's author, 2026-11-22; the full text was not obtained."
+note = "The abstract does not say what its spreads are; they are taken as standard deviations, as the same group's study of cirrhosis in the same year prints them. Body weights, the dose form and the sampling span are not in the abstract: the reference weight stands in, and the capsule and the 48 h of that companion study are entered. The men's values are not printed and they are not entered."
+
+[source]
+id = "patwardhan1980"
+citation = "Patwardhan RV, Desmond PV, Johnson RF, Schenker S. Impaired elimination of caffeine by oral contraceptive steroids. J Lab Clin Med. 1980;95(4):603-608."
+year = 1980
+pmid = "7359014"
+basis = "abstract"
+artifact = "08e8dc66afd319f1f8c14f521718e08af27a265348ad3ef0eceb6255759b19ba"
+
+[[arm]]
+id = "users"
+n = 9
+female = 9
+exposure = [{ factor = "oral-contraceptive", level = "combined" }]
+description = "Healthy women taking oral contraceptive steroids."
+
+[[arm]]
+id = "controls"
+n = 9
+female = 9
+description = "Healthy women taking no oral contraceptive."
+
+[[protocol]]
+id = "on-pill"
+arm = "users"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 48.0
+
+[[protocol]]
+id = "off-pill"
+arm = "controls"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 48.0
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 10.7, sd = 3.0 }
+role = "fit"
+at = "Abstract"
+quote = "10.7 +/- 3.0 hr vs. 6.2 +/- 1.6"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 6.2, sd = 1.6 }
+role = "fit"
+at = "Abstract"
+quote = "10.7 +/- 3.0 hr vs. 6.2 +/- 1.6"
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 0.79, sd = 0.21 }
+role = "fit"
+at = "Abstract"
+quote = "0.79 +/- 0.21 ml/min/kg vs. 1.3 +/- 0.35"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 1.3, sd = 0.35 }
+role = "fit"
+at = "Abstract"
+quote = "0.79 +/- 0.21 ml/min/kg vs. 1.3 +/- 0.35"

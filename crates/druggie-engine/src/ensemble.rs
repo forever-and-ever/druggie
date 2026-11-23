@@ -24,6 +24,7 @@ const STEPPING: Stepping = Stepping::Adaptive {
     relative: 1e-5,
     absolute: 1e-6,
     longest: 6.0,
+    most: 1_000_000,
 };
 
 /// The quantiles a band is drawn from.
@@ -203,7 +204,7 @@ fn run(
     let body = Person {
         enzyme: (spread.enzyme * draw(person, 0) + shared).exp(),
         private: (spread.private * draw(person, 1) + shared).exp(),
-        volume: (spread.volume * draw(person, 2)).exp(),
+        volume: (spread.volume * draw(person, 2) + spread.build * draw(person, 4)).exp(),
     };
     let mut intakes = Vec::new();
     for draught in &case.draughts {

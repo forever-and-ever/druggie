@@ -1,0 +1,135 @@
+design = "Parallel groups: nine women who had taken a low-oestrogen combined pill for more than three months and nine matched women taking no drug, each given one oral dose."
+audit = "Read from the full text by the ledger's author, 2026-11-22: abstract, methods and the table of subject characteristics and kinetic variables."
+note = "The dose was 325 mg of citrated caffeine, 162 mg of caffeine base. Spreads are standard errors; those of age and weight are entered as the deviations they imply. Clearance, half-life and volume are tied by arithmetic, so the volume is kept as context. The scan does not render the spread of the controls' time to peak, which is entered as a mean alone."
+
+[source]
+id = "abernethy1985"
+citation = "Abernethy DR, Todd EL. Impairment of caffeine clearance by chronic use of low-dose oestrogen-containing oral contraceptives. Eur J Clin Pharmacol. 1985;28(4):425-428."
+year = 1985
+doi = "10.1007/bf00544361"
+pmid = "4029248"
+basis = "full_text"
+artifact = "aca81013bd554d554ad0d768a5a95197ee7646b7625e8afd2f550a99030f9110"
+
+[[arm]]
+id = "users"
+n = 9
+female = 9
+age_years = { mean = 26, sd = 3 }
+weight_kg = { mean = 59, sd = 6 }
+exposure = [{ factor = "oral-contraceptive", level = "combined" }]
+description = "Healthy non-smoking women of 23 to 30, within a fifth of ideal weight, who had taken a combined pill with less than 50 micrograms of oestrogen for more than three months."
+
+[[arm]]
+id = "controls"
+n = 9
+female = 9
+age_years = { mean = 26, sd = 3 }
+weight_kg = { mean = 58, sd = 9 }
+description = "Healthy non-smoking women taking no drug, matched to the users for age, weight and ethnic origin."
+
+[[protocol]]
+id = "on-pill"
+arm = "users"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 162 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "After an overnight fast and 48 h without caffeine, with 100 mL of water; fasting continued for 3 h."
+
+[[protocol]]
+id = "off-pill"
+arm = "controls"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 162 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "As for the users."
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 1.05, sem = 0.1 }
+role = "fit"
+at = "Abstract; Table 1"
+quote = "plasma clearance of caffeine (1.05 vs 1.75 ml/min/kg, respectively)"
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 7.88, sem = 0.49 }
+role = "fit"
+at = "Table 1"
+quote = "Elimination half-life [h] 7.88 ± 0.49 5.37 ± 0.62"
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { peak = "mg/L" }
+statistic = { mean = 3.99, sem = 0.27 }
+role = "fit"
+at = "Table 1"
+quote = "Peak Plasma Concentration 3.99 ± 0.27 4.09 ± 0.24"
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { peak_time = "h" }
+statistic = { mean = 1.52, sem = 0.26 }
+role = "fit"
+at = "Abstract; Table 1"
+quote = "time to peak concentration after drug administration (1.52 vs 0.79)"
+
+[[finding]]
+protocol = "on-pill"
+analyte = "caffeine"
+measure = { volume = "L/kg" }
+statistic = { mean = 0.69, sem = 0.03 }
+role = "context"
+at = "Table 1"
+quote = "Apparent Volume of Distribution [l/kg] 0.69 ± 0.03 0.75 ± 0.07"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { clearance = "mL/min/kg" }
+statistic = { mean = 1.75, sem = 0.2 }
+role = "fit"
+at = "Abstract; Table 1"
+quote = "plasma clearance of caffeine (1.05 vs 1.75 ml/min/kg, respectively)"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 5.37, sem = 0.62 }
+role = "fit"
+at = "Table 1"
+quote = "Elimination half-life [h] 7.88 ± 0.49 5.37 ± 0.62"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { peak = "mg/L" }
+statistic = { mean = 4.09, sem = 0.24 }
+role = "fit"
+at = "Table 1"
+quote = "Peak Plasma Concentration 3.99 ± 0.27 4.09 ± 0.24"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { peak_time = "h" }
+statistic = { mean = 0.79 }
+role = "fit"
+at = "Abstract; Table 1"
+quote = "time to peak concentration after drug administration (1.52 vs 0.79)"
+
+[[finding]]
+protocol = "off-pill"
+analyte = "caffeine"
+measure = { volume = "L/kg" }
+statistic = { mean = 0.75, sem = 0.07 }
+role = "context"
+at = "Table 1"
+quote = "Apparent Volume of Distribution [l/kg] 0.69 ± 0.03 0.75 ± 0.07"

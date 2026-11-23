@@ -1,0 +1,31 @@
+schema = 1
+
+[product]
+name = "Druggie"
+package = "druggie"
+identifier = "moe.eternalist.druggie"
+profile = "platform-bound"
+
+[coordinates]
+release-tested = ["linux-x86_64"]
+
+[delivery]
+linux = "github-archive"
+
+[[exclusions]]
+coordinate = "macos-aarch64"
+reason = "Druggie is proved only on Linux/X11; other coordinates carry no claim yet."
+
+[[exclusions]]
+coordinate = "macos-x86_64"
+reason = "Druggie is proved only on Linux/X11; other coordinates carry no claim yet."
+
+[[exclusions]]
+coordinate = "windows-x86_64"
+reason = "Druggie is proved only on Linux/X11; other coordinates carry no claim yet."
+
+[[proofs]]
+name = "source"
+laws = ["source"]
+run = ["./check.py"]
+timeout-minutes = 45

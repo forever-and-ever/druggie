@@ -50,7 +50,7 @@ sources = ["mccusker2006"]
 
 [[vehicle]]
 id = "caffeine"
-name = "Caffeine, by the milligram"
+name = "Pure caffeine"
 absorption = "solid"
 serving = { noun = "mg", usual = 200.0, step = 50.0 }
 content = [{ substance = "caffeine", milligrams = { exactly = 1.0 } }]
@@ -58,7 +58,7 @@ because = "A tablet, capsule or labelled product whose caffeine content is print
 
 [[vehicle]]
 id = "paraxanthine"
-name = "Paraxanthine, by the milligram"
+name = "Pure paraxanthine"
 absorption = "solid"
 serving = { noun = "mg", usual = 100.0, step = 50.0 }
 content = [{ substance = "paraxanthine", milligrams = { exactly = 1.0 } }]
@@ -66,7 +66,7 @@ because = "A supplement whose paraxanthine content is printed. The printed amoun
 
 [[vehicle]]
 id = "theobromine"
-name = "Theobromine, by the milligram"
+name = "Pure theobromine"
 absorption = "solid"
 serving = { noun = "mg", usual = 250.0, step = 50.0 }
 content = [{ substance = "theobromine", milligrams = { exactly = 1.0 } }]
@@ -74,7 +74,7 @@ because = "A supplement whose theobromine content is printed. The printed amount
 
 [[vehicle]]
 id = "theophylline"
-name = "Theophylline, by the milligram"
+name = "Pure theophylline"
 absorption = "solid"
 serving = { noun = "mg", usual = 200.0, step = 50.0 }
 content = [{ substance = "theophylline", milligrams = { exactly = 1.0 } }]

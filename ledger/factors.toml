@@ -1,18 +1,165 @@
 # The census of Factors. A Factor enters only with an audited ruling.
 
 [[factor]]
+id = "sex"
+name = "Sex"
+class = "trait"
+glossary = "Whether the body is female or male. Read from the subject's entry rather than chosen."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "female"
+name = "Female"
+implied = { sex = "female" }
+
+[[factor.ruling]]
+on = "abundance"
+verdict = { modelled = { effect = { female = { median = 0.86, fold = 1.4 } } } }
+because = "A survey's coefficient: among 786 adults, women not on the pill cleared caffeine at 0.90 times a man's rate per kilogram, other covariates held equal. The model already raises clearance per kilogram as weight falls, and women weigh less, so for a woman of 60 kg beside a man of 75 kg the survey implies about 0.87 on total clearance, which is 0.86 on the enzyme that carries about nine tenths of it. The coefficient comes out of a regression with other terms in it, and the prior is left wide for that. The fitted studies, which count their women, may move it."
+sources = ["tantcheva1999"]
+
+[[factor]]
+id = "age"
+name = "Age"
+class = "trait"
+glossary = "Years lived, among adults. Read from the subject's entry rather than chosen."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "elder"
+name = "65 or older"
+implied = { age_from = 65.0 }
+
+[[factor.ruling]]
+on = "abundance"
+verdict = { null = { margin = 1.3 } }
+because = "Age was tested among 786 adults and did not earn a place among the covariates that moved clearance; among fifteen healthy men of 18 to 71, clearance, volume and half-life did not vary with age. Neither source prints a bound: the margin is the ledger's reading of their scatter, not a tested limit."
+sources = ["tantcheva1999", "desmond1980"]
+
+[[factor]]
 id = "smoking"
 name = "Tobacco smoking"
 class = "habit"
 glossary = "Smoking tobacco. Polycyclic aromatic hydrocarbons in the smoke, not nicotine, switch on the gene for CYP1A2, so the liver makes more of the enzyme. After the last cigarette the surplus decays over days."
-searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "light"
+name = "10 or fewer cigarettes a day"
 
 [[factor.level]]
 id = "heavy"
-name = "20 or more cigarettes a day"
+name = "More than 10 cigarettes a day"
 
 [[factor.ruling]]
-on = "enzyme"
-verdict = { modelled = { effect = { heavy = { median = 1.5, fold = 2.5 } } } }
-because = "Induction is established, so the prior is centred above one; its width leaves the size to the studies. Twelve heavy smokers lost 36 % of their caffeine clearance within days of stopping."
-sources = ["faber2004"]
+on = "abundance"
+verdict = { modelled = { effect = { light = { median = 1.38, fold = 1.5 }, heavy = { median = 1.75, fold = 1.5 } } } }
+because = "Induction is established: twelve heavy smokers lost 36 % of their caffeine clearance within days of stopping. The priors are a survey's: among 786 adults clearance stood at 1.22 and 1.47 times a non-smoker's for 1 to 5 and 6 to 10 cigarettes a day, and at 1.66 and 1.72 times for 11 to 20 and for more. Those multiply total clearance, of which the enzyme carries about nine tenths; each prior is centred on the multiplier of the enzyme that would produce them. The survey's abstract prints no intervals, so each prior is left wide enough for the fitted studies to move it."
+sources = ["tantcheva1999", "faber2004", "parsons1978"]
+
+[[factor]]
+id = "coffee-habit"
+name = "Heavy coffee habit"
+class = "diet"
+glossary = "Drinking coffee in quantity, day after day. Habitual drinkers clear caffeine faster on average. Roasted coffee carries compounds that can switch on the gene tobacco smoke does; people who clear caffeine fast also tend to drink more of it."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "litre-daily"
+name = "About a litre a day (four mugs)"
+
+[[factor.ruling]]
+on = "abundance"
+verdict = "inconclusive"
+because = "Among 786 adults clearance stood 1.45 times higher for each litre of coffee drunk daily. A survey cannot tell coffee raising the enzyme from fast clearers drinking more, and a Factor that a person takes up and gives up must be a cause. Until an experiment says which it is, the habit is not modelled."
+sources = ["tantcheva1999"]
+
+[[factor]]
+id = "oral-contraceptive"
+name = "Combined contraceptive pill"
+class = "medication"
+glossary = "A daily pill of an oestrogen with a progestogen. The oestrogen holds CYP1A2 down, so caffeine lingers. Pills of progestogen alone are not covered by this entry."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "combined"
+name = "Taking it"
+
+[[factor.ruling]]
+on = "abundance"
+verdict = { modelled = { effect = { combined = { median = 0.69, fold = 1.5 } } } }
+because = "The prior is a survey's: 94 women on the pill among 786 adults cleared caffeine at 0.72 times the rate of the rest, which is 0.69 on the enzyme that carries about nine tenths of clearance. Two comparisons of nine users with nine non-users are fitted. The effect is entered on the amount of enzyme, so it sets in and wears off over days; how fast it truly does either is not measured by the ledger's sources."
+sources = ["tantcheva1999", "abernethy1985", "patwardhan1980"]
+
+[[factor.ruling]]
+on = "absorption"
+verdict = { modelled = { effect = { combined = { median = 1.0, fold = 2.5 } } } }
+because = "One comparison of nine users with nine non-users found caffeine's peak at 1.5 h in the users against 0.8 h. The prior is centred on no effect and left wide; that one finding is all that moves it."
+sources = ["abernethy1985"]
+
+[[factor]]
+id = "fluvoxamine"
+name = "Fluvoxamine"
+class = "medication"
+glossary = "An antidepressant of the SSRI family and the strongest blocker of CYP1A2 in common use. While it is in the body the enzyme all but stops, and caffeine's half-life stretches from hours to days."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "daily-100"
+name = "50 to 100 mg a day"
+
+[[factor.level]]
+id = "daily-200"
+name = "200 mg a day or more"
+
+[[factor.ruling]]
+on = "catalysis"
+verdict = { modelled = { effect = { daily-100 = { median = 1.0, fold = 30.0 }, daily-200 = { median = 1.0, fold = 30.0 } } } }
+because = "Fluvoxamine occupies the enzyme reversibly, so the effect is entered as acting at once and lasting while the drug is taken. Each prior is centred on no effect and is wide enough that the trials alone decide: eight volunteers on 100 mg a day cleared caffeine at a fifth of their own earlier rate, and seven given 200 mg a day for two days cleared it at a twelfth. The model multiplies the enzyme's speed by one number whatever the caffeine level, where a true competitor loses some of its grip as caffeine rises."
+sources = ["jeppesen1996", "culmmerdek2005"]
+
+[[factor]]
+id = "cimetidine"
+name = "Cimetidine"
+class = "medication"
+glossary = "An acid-suppressing drug for ulcers and heartburn. It binds the iron at the heart of several liver enzymes, CYP1A2 among them, and slows them for as long as it is taken."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "gram-daily"
+name = "About 1 g a day"
+
+[[factor.ruling]]
+on = "catalysis"
+verdict = { modelled = { effect = { gram-daily = { median = 1.0, fold = 3.0 } } } }
+because = "The prior is centred on no effect; one trial decides. Five volunteers cleared caffeine at about two thirds of their own earlier rate on the sixth day of 1 g a day. The smaller doses sold without prescription are not studied by the ledger's sources."
+sources = ["broughton1981"]
+
+[[factor]]
+id = "cirrhosis"
+name = "Liver cirrhosis"
+class = "condition"
+glossary = "Scarring of the liver that leaves less working tissue. Caffeine is cleared almost wholly by the liver, so it is among the first drugs to linger."
+searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list of 23, titles and abstracts screened 2026-11-22; cited sources read in full, or as abstracts where a source is so marked."
+
+[[factor.level]]
+id = "established"
+name = "Diagnosed cirrhosis"
+
+[[factor.ruling]]
+on = "abundance"
+verdict = { modelled = { effect = { established = { median = 1.0, fold = 4.0 } } } }
+because = "The prior is centred on no effect and is wide; one comparison decides. Eight men with cirrhosis cleared caffeine at about two thirds of the rate of fifteen healthy men. Two more, the most gravely ill, scarcely cleared it at all in 48 h and were left out of the printed means, so the fitted effect describes moderate disease and understates severe disease."
+sources = ["desmond1980"]
+
+[[factor.ruling]]
+on = "private"
+verdict = "unquantified"
+because = "The liver's other enzymes lose tissue as CYP1A2 does, and they clear most of the paraxanthine, theobromine and theophylline that caffeine becomes. No source in the ledger measures those in cirrhosis, so their curves are drawn as if the other paths were intact and are likely too low."
+sources = ["desmond1980"]
+
+[[factor.ruling]]
+on = "volume"
+verdict = { null = { margin = 1.5 } }
+because = "Volume per kilogram was 0.54 L in the healthy men and 0.47 L in the cirrhotic men, a difference within their scatter."
+sources = ["desmond1980"]

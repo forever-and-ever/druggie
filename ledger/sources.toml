@@ -35,3 +35,11 @@ doi = "10.1016/j.fct.2007.02.020"
 pmid = "17412475"
 basis = "abstract"
 artifact = "379ece2aeb58013b01b893d8a6dd928e8aa3aeefd4628e05331c70b3f39edf0f"
+
+[[source]]
+id = "tantcheva1999"
+citation = "Tantcheva-Poór I, Zaigler M, Rietbrock S, Fuhr U. Estimation of cytochrome P-450 CYP1A2 activity in 863 healthy Caucasians using a saliva-based caffeine test. Pharmacogenetics. 1999;9(2):131-144."
+year = 1999
+pmid = "10376760"
+basis = "abstract"
+artifact = "6d2cc473ba8ea8606651d9d40dca636f38a20c47266712777d6854932f7aeec7"

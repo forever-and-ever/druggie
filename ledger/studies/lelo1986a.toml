@@ -1,5 +1,5 @@
 design = "Randomised four-way crossover in one group; single oral doses at least one week apart."
-audit = "Read from the full text by a language model returning page-cited fragments, 2026-11-22; every number below was re-read against its fragment."
+audit = "Read from the full text by a language model returning page-cited fragments, 2026-11-22; every number below was re-read against its fragment. The sampling times were re-read from the protocol after a second reader found them."
 note = "Volumes at steady state for caffeine, paraxanthine and theobromine are printed only as a range, 0.63 to 0.72 L/kg, and so are not entered."
 
 [source]
@@ -24,15 +24,15 @@ id = "caffeine"
 arm = "men"
 matrix = "plasma"
 dose = [{ substance = "caffeine", amount = { mg = 270 }, by = { oral = { absorption = "solid" } } }]
-sampled_h = 24.0
-note = "Gelatin capsule. The sampling span is not printed in the fragments read; 24 h is assumed."
+sampled_h = 32.0
+note = "Gelatin capsule with 150 mL of water at about 08.00 h; sampled to 10 h and again at 24, 28 and 32 h."
 
 [[protocol]]
 id = "paraxanthine"
 arm = "men"
 matrix = "plasma"
 dose = [{ substance = "paraxanthine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
-sampled_h = 24.0
+sampled_h = 32.0
 note = "Gelatin capsule."
 
 [[protocol]]
@@ -40,7 +40,7 @@ id = "theobromine"
 arm = "men"
 matrix = "plasma"
 dose = [{ substance = "theobromine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
-sampled_h = 24.0
+sampled_h = 32.0
 note = "Gelatin capsule."
 
 [[protocol]]
@@ -48,7 +48,7 @@ id = "theophylline"
 arm = "men"
 matrix = "plasma"
 dose = [{ substance = "theophylline", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
-sampled_h = 24.0
+sampled_h = 32.0
 note = "Two 125 mg tablets."
 
 [[finding]]

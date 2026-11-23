@@ -239,6 +239,7 @@ impl Lens {
             .collect();
         Course {
             start: course.start,
+            enzyme: course.enzyme,
             regimes,
             events,
         }
@@ -264,16 +265,9 @@ pub struct Regime<R> {
     pub target: R,
     /// Multiplier on shared flux from reversible effects that track their
     /// cause without delay.
-    pub relief: R,
+    pub catalysis: R,
     /// Rate at which the enzyme is destroyed beyond its turnover, per hour.
     pub inactivation: R,
-}
-
-impl<R: Real> Regime<R> {
-    /// Enzyme activity at which synthesis balances loss.
-    pub fn poise(&self) -> R {
-        self.target * self.turnover / (self.turnover + self.inactivation)
-    }
 }
 
 /// A discontinuity in the inputs.
@@ -292,11 +286,12 @@ pub enum Event<R> {
 }
 
 /// Everything that happens to one body: its regimes and its dated events.
-/// The body starts at `start` in regime zero, holding nothing, its enzyme
-/// poised.
+/// The body starts at `start` in regime zero, holding nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Course<R> {
     pub start: f64,
+    /// Activity of the shared enzyme at `start`.
+    pub enzyme: R,
     pub regimes: Vec<Regime<R>>,
     /// Ascending in time.
     pub events: Vec<(f64, Event<R>)>,
@@ -328,6 +323,9 @@ pub enum Stepping {
         relative: f64,
         absolute: f64,
         longest: f64,
+        /// Steps, kept or discarded, after which a course too stiff to finish
+        /// is abandoned: every later reading is not a number.
+        most: u32,
     },
     /// Steps of at most this length whose boundaries depend only on the event
     /// times, making the result a smooth function of every coefficient.
@@ -339,6 +337,8 @@ pub enum Stepping {
 pub struct Effort {
     pub accepted: u32,
     pub rejected: u32,
+    /// Whether the step allowance ran out before the grid did.
+    pub abandoned: bool,
 }
 
 struct Depot<R> {
@@ -404,11 +404,21 @@ const DENSE: [f64; 7] = [
 struct Body<'a, R> {
     topology: &'a Topology,
     regime: &'a Regime<R>,
+    /// Reciprocal of each substance's volume under `regime`; the flux law
+    /// multiplies by it many times a step.
+    dilution: Vec<R>,
     infusion: Vec<R>,
     depots: Vec<Depot<R>>,
 }
 
-impl<R: Real> Body<'_, R> {
+impl<'a, R: Real> Body<'a, R> {
+    fn enter(&mut self, regime: &'a Regime<R>) {
+        self.regime = regime;
+        self.dilution.clear();
+        self.dilution
+            .extend(regime.volume.iter().map(|volume| R::ONE / *volume));
+    }
+
     fn flux(&self, state: &[R], rate: &mut [R]) {
         let Topology {
             species,
@@ -419,11 +429,11 @@ impl<R: Real> Body<'_, R> {
         let regime = self.regime;
         let enzyme = self.topology.enzyme();
         rate.fill(R::ZERO);
-        let concentration = |substance: usize| state[substance] / regime.volume[substance];
+        let concentration = |substance: usize| state[substance] * self.dilution[substance];
         let crowd = occupants
             .iter()
             .fold(R::ZERO, |crowd, &occupant| crowd + concentration(occupant));
-        let activity = state[enzyme] * regime.relief / (R::ONE + regime.occupancy * crowd);
+        let activity = state[enzyme] * regime.catalysis / (R::ONE + regime.occupancy * crowd);
         let mut cleared = R::ZERO;
         for (route, edge) in routes.iter().enumerate() {
             let flux = (regime.shared[route] * activity + regime.private[route])
@@ -483,11 +493,13 @@ pub fn integrate<R: Real>(
     let mut body = Body {
         topology,
         regime: &course.regimes[0],
+        dilution: Vec::new(),
         infusion: vec![R::ZERO; topology.species],
         depots: Vec::new(),
     };
+    body.enter(&course.regimes[0]);
     let mut state = vec![R::ZERO; fixed];
-    state[topology.enzyme()] = body.regime.poise();
+    state[topology.enzyme()] = course.enzyme;
     let mut stage: [Vec<R>; 7] = std::array::from_fn(|_| vec![R::ZERO; fixed]);
     let mut probe = vec![R::ZERO; fixed];
     let mut next = vec![R::ZERO; fixed];
@@ -525,7 +537,7 @@ pub fn integrate<R: Real>(
                 }
                 Event::Bolus { species, amount } => state[species] += amount,
                 Event::Infusion { species, rate } => body.infusion[species] = rate,
-                Event::Regime(regime) => body.regime = &course.regimes[regime],
+                Event::Regime(regime) => body.enter(&course.regimes[regime]),
             }
             for buffer in stage.iter_mut().chain([&mut probe, &mut next]) {
                 buffer.resize(state.len(), R::ZERO);
@@ -537,6 +549,16 @@ pub fn integrate<R: Real>(
             wanted += 1;
         }
         if wanted == grid.len() {
+            break;
+        }
+        if let Stepping::Adaptive { most, .. } = stepping
+            && effort.accepted + effort.rejected >= most
+        {
+            effort.abandoned = true;
+            state.fill(R::lift(f64::NAN));
+            for index in wanted..grid.len() {
+                emit(index, &state);
+            }
             break;
         }
         let horizon = events.peek().map_or(end, |&&(due, _)| due.min(end));
@@ -564,6 +586,7 @@ pub fn integrate<R: Real>(
             relative,
             absolute,
             longest,
+            ..
         } = stepping
         {
             let excess = (0..state.len())

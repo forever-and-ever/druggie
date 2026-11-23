@@ -1,0 +1,163 @@
+design = "Randomised double-blind three-way crossover in one group: single doses of placebo, 250 mg and 500 mg of caffeine."
+audit = "Read from the full text by a language model returning page-cited fragments, 2026-11-22; every number below was re-read against its fragment."
+note = "Two subjects smoked, ten and twenty cigarettes a day; each is entered as a twelfth of the arm at their own level. Four subjects began with theobromine above 0.3 mg/L from their diet, so the theobromine areas are recorded for the reader and not weighed. Volume and weight-normalised clearance restate the weighed figures."
+
+[source]
+id = "kaplan1997"
+citation = "Kaplan GB, Greenblatt DJ, Ehrenberg BL, Goddard JE, Cotreau MM, Harmatz JS, Shader RI. Dose-dependent pharmacokinetics and psychomotor effects of caffeine in humans. J Clin Pharmacol. 1997;37(8):693-703."
+year = 1997
+doi = "10.1002/j.1552-4604.1997.tb04356.x"
+pmid = "9378841"
+basis = "full_text"
+artifact = "96cc2c8fe0441a404b8d976200977d05b78b1abc2528bfaa81e1a3a00fe468fb"
+
+[[arm]]
+id = "adults"
+n = 12
+female = 7
+age_years = { min = 20, max = 46 }
+weight_kg = { mean = 66.8, sd = 10.7, min = 54.5, max = 86.4 }
+exposure = [{ factor = "smoking", level = "heavy", share = 0.0833 }, { factor = "smoking", level = "light", share = 0.0833 }]
+description = "Healthy ambulatory adults taking no medication; a light caffeine-free liquid breakfast 90 minutes before each dose, then fasted for three hours."
+
+[[protocol]]
+id = "low"
+arm = "adults"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 250 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 8.0
+note = "Opaque capsule at 9 AM; sampled to 8 h."
+
+[[finding]]
+protocol = "low"
+analyte = "caffeine"
+measure = { peak = "mg/L" }
+statistic = { mean = 7.0, sem = 0.5 }
+role = "fit"
+at = "Table II"
+quote = "7.0 (±0.5)"
+
+[[finding]]
+protocol = "low"
+analyte = "caffeine"
+measure = { peak_time = "h" }
+statistic = { mean = 0.65, sem = 0.09 }
+role = "fit"
+at = "Table II"
+quote = "0.65 (±0.09)"
+
+[[finding]]
+protocol = "low"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 3.94, sem = 0.5 }
+role = "fit"
+at = "Table II"
+quote = "3.94 (±0.5)"
+
+[[finding]]
+protocol = "low"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { mean = 142, sem = 29 }
+role = "fit"
+at = "Table II"
+quote = "142 (±29)"
+
+[[finding]]
+protocol = "low"
+analyte = "paraxanthine"
+measure = { area = { to_h = 8.0, unit = "mg.h/L" } }
+statistic = { mean = 9.43, sem = 0.42 }
+role = "fit"
+at = "Table II"
+quote = "9.43 (±0.42)"
+
+[[finding]]
+protocol = "low"
+analyte = "theobromine"
+measure = { area = { to_h = 8.0, unit = "mg.h/L" } }
+statistic = { mean = 2.78, sem = 0.55 }
+role = "context"
+at = "Table II"
+quote = "2.78 (±0.55)"
+
+[[finding]]
+protocol = "low"
+analyte = "theophylline"
+measure = { area = { to_h = 8.0, unit = "mg.h/L" } }
+statistic = { mean = 1.00, sem = 0.10 }
+role = "fit"
+at = "Table II"
+quote = "1.00 (±0.10)"
+
+[[protocol]]
+id = "high"
+arm = "adults"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 500 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 8.0
+note = "Opaque capsule at 9 AM; sampled to 8 h."
+
+[[finding]]
+protocol = "high"
+analyte = "caffeine"
+measure = { peak = "mg/L" }
+statistic = { mean = 17.3, sem = 1.4 }
+role = "fit"
+at = "Table II"
+quote = "17.3 (±1.4)"
+
+[[finding]]
+protocol = "high"
+analyte = "caffeine"
+measure = { peak_time = "h" }
+statistic = { mean = 0.50, sem = 0.06 }
+role = "fit"
+at = "Table II"
+quote = "0.50 (±0.06)"
+
+[[finding]]
+protocol = "high"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 4.74, sem = 0.6 }
+role = "fit"
+at = "Table II"
+quote = "4.74 (±0.6)"
+
+[[finding]]
+protocol = "high"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { mean = 113, sem = 24 }
+role = "fit"
+at = "Table II"
+quote = "113 (±24)"
+
+[[finding]]
+protocol = "high"
+analyte = "paraxanthine"
+measure = { area = { to_h = 8.0, unit = "mg.h/L" } }
+statistic = { mean = 17.3, sem = 0.93 }
+role = "fit"
+at = "Table II"
+quote = "17.3 (±0.93)"
+
+[[finding]]
+protocol = "high"
+analyte = "theobromine"
+measure = { area = { to_h = 8.0, unit = "mg.h/L" } }
+statistic = { mean = 4.29, sem = 0.90 }
+role = "context"
+at = "Table II"
+quote = "4.29 (±0.90)"
+
+[[finding]]
+protocol = "high"
+analyte = "theophylline"
+measure = { area = { to_h = 8.0, unit = "mg.h/L" } }
+statistic = { mean = 1.67, sem = 0.18 }
+role = "fit"
+at = "Table II"
+quote = "1.67 (±0.18)"

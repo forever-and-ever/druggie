@@ -1,0 +1,96 @@
+design = "Parallel groups given one oral dose after an overnight fast: sixteen obese adults and twenty-three of ordinary weight."
+audit = "Read from the abstract by the ledger's author, 2026-11-22; the full text was not obtained."
+note = "Eight of the obese and four of the others smoked, amounts unstated; they are entered at the heavier level, the commoner habit of the period. The abstract does not count the sexes, and an even mix is assumed. Weights are printed as means with standard errors and entered as the deviations those imply. The half-life restates the clearance and the volume and is kept as context. The dose form is not stated; the same authors' study of the contraceptive pill gave citrated caffeine by mouth, and a solid is entered."
+
+[source]
+id = "abernethy1985a"
+citation = "Abernethy DR, Todd EL, Schwartz JB. Caffeine disposition in obesity. Br J Clin Pharmacol. 1985;20(1):61-66."
+year = 1985
+doi = "10.1111/j.1365-2125.1985.tb02799.x"
+pmid = "4027137"
+basis = "abstract"
+artifact = "bea56b6f86f34608e5a229eff75844794548b630f0b6b1627b3166065d3db42b"
+
+[[arm]]
+id = "obese"
+n = 16
+weight_kg = { mean = 110, sd = 32 }
+exposure = [{ factor = "smoking", level = "heavy", share = 0.5 }]
+description = "Obese adults at 186 % of ideal body weight on average; eight smoked."
+
+[[arm]]
+id = "lean"
+n = 23
+weight_kg = { mean = 64, sd = 14.4 }
+exposure = [{ factor = "smoking", level = "heavy", share = 0.1739 }]
+description = "Adults at 103 % of ideal body weight on average; four smoked."
+
+[[protocol]]
+id = "obese"
+arm = "obese"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 162 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "After an overnight fast and 48 h without caffeine."
+
+[[protocol]]
+id = "lean"
+arm = "lean"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 162 }, by = { oral = { absorption = "solid" } } }]
+sampled_h = 24.0
+note = "As for the obese."
+
+[[finding]]
+protocol = "obese"
+analyte = "caffeine"
+measure = { volume = "L" }
+statistic = { mean = 69.9, sem = 5.9 }
+role = "fit"
+at = "Abstract"
+quote = "69.9 +/- 5.9 vs 43.6 +/- 2.8 l"
+
+[[finding]]
+protocol = "lean"
+analyte = "caffeine"
+measure = { volume = "L" }
+statistic = { mean = 43.6, sem = 2.8 }
+role = "fit"
+at = "Abstract"
+quote = "69.9 +/- 5.9 vs 43.6 +/- 2.8 l"
+
+[[finding]]
+protocol = "obese"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { mean = 135, sem = 14 }
+role = "fit"
+at = "Abstract"
+quote = "135 +/- 14-obese vs 112 +/- 12 ml/min"
+
+[[finding]]
+protocol = "lean"
+analyte = "caffeine"
+measure = { clearance = "mL/min" }
+statistic = { mean = 112, sem = 12 }
+role = "fit"
+at = "Abstract"
+quote = "135 +/- 14-obese vs 112 +/- 12 ml/min"
+
+[[finding]]
+protocol = "obese"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 7.05, sem = 1.08 }
+role = "context"
+at = "Abstract"
+quote = "7.05 +/- 1.08-obese vs 5.40 +/- 0.40 h"
+
+[[finding]]
+protocol = "lean"
+analyte = "caffeine"
+measure = { half_life = "h" }
+statistic = { mean = 5.4, sem = 0.4 }
+role = "context"
+at = "Abstract"
+quote = "7.05 +/- 1.08-obese vs 5.40 +/- 0.40 h"

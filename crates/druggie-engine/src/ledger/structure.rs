@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::{
     Source,
     name::{Entry, Name},
-    prior::{Deviation, Fraction, Positive},
+    prior::{Deviation, Exponent, Fraction, Positive},
 };
 
 #[derive(Debug, Deserialize)]
@@ -30,7 +30,6 @@ pub struct Reference {
     pub sex: Sex,
     pub age_years: f64,
     pub weight_kg: f64,
-    pub height_cm: f64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
@@ -71,7 +70,7 @@ pub enum Descriptor {
 #[serde(deny_unknown_fields)]
 pub struct Allometry {
     pub descriptor: Descriptor,
-    pub exponent: f64,
+    pub exponent: Exponent,
     pub because: String,
     #[serde(default)]
     pub sources: Vec<Name<Source>>,
@@ -86,7 +85,7 @@ pub struct Size {
 
 /// Standard deviations of log parameters. Evidence that cannot split a
 /// variance between two of these leaves it where the ledger assigns it.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Variability {
     /// Between people, in shared-enzyme capacity.
@@ -101,6 +100,11 @@ pub struct Variability {
     pub wander: Deviation,
     /// Between the populations studies draw from, in clearance.
     pub cohort: Deviation,
+    /// Between the populations studies draw from, in apparent volume.
+    pub build: Deviation,
+    pub because: String,
+    #[serde(default)]
+    pub sources: Vec<Name<Source>>,
 }
 
 /// What the evidence synthesis assumes beyond the model.

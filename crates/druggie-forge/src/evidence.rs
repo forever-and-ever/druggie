@@ -41,30 +41,67 @@ pub struct Observed {
     /// The mean of the logarithm, before any skew correction.
     pub centre: f64,
     /// Whether `centre` is the logarithm of an arithmetic mean printed
-    /// without a dispersion, and so still owes half the modelled variance.
+    /// without a dispersion, and so still owes the model's account of how far
+    /// such a mean lies above the mean of logarithms.
     pub skewed: bool,
     /// The variance of the logarithm across subjects.
     pub variance: Option<f64>,
+    /// Subjects the statistic was computed from.
     pub n: f64,
+    /// How many subjects' logarithms would fix the centre as sharply as the
+    /// printed statistic does.
+    pub weight: f64,
+    /// Degrees of freedom the printed variance is worth.
+    pub freedom: f64,
 }
 
 impl Observed {
     fn of(statistic: Statistic, n: u32) -> Self {
         let n = f64::from(n);
+        // A mean and deviation of raw values are matched to a log-normal by
+        // moments. The centre and variance so recovered are blunter than
+        // those of the logarithms themselves: by the delta method on the
+        // first two raw moments of n log-normal values, with a = exp(v),
+        //   n Var(variance) = a⁴ − 4a² + 4a − 1    against 2v²,
+        //   n Var(centre) = (a − 1) + (a⁴ − 4a² + 4a − 1)/4 − (a − 1)²    against v.
         let moments = |mean: f64, sd: f64| {
             let variance = (sd / mean).powi(2).ln_1p();
+            if variance <= 0.0 {
+                return Self {
+                    centre: mean.ln(),
+                    skewed: false,
+                    variance: None,
+                    n,
+                    weight: n,
+                    freedom: 0.0,
+                };
+            }
+            let a = variance.exp();
+            let blur = a.powi(4) - 4.0 * a * a + 4.0 * a - 1.0;
             Self {
                 centre: mean.ln() - variance / 2.0,
                 skewed: false,
-                variance: (variance > 0.0).then_some(variance),
+                variance: Some(variance),
                 n,
+                weight: n * variance / ((a - 1.0) + blur / 4.0 - (a - 1.0).powi(2)),
+                freedom: (n - 1.0) * 2.0 * variance * variance / blur,
             }
         };
-        let bare = |centre: f64, skewed: bool| Self {
+        let logarithms = |centre: f64, variance: f64| Self {
+            centre,
+            skewed: false,
+            variance: (variance > 0.0).then_some(variance),
+            n,
+            weight: n,
+            freedom: if variance > 0.0 { n - 1.0 } else { 0.0 },
+        };
+        let bare = |centre: f64, skewed: bool, weight: f64| Self {
             centre: centre.ln(),
             skewed,
             variance: None,
             n,
+            weight,
+            freedom: 0.0,
         };
         match statistic {
             Statistic::MeanSd { mean, sd } => moments(mean, sd),
@@ -72,15 +109,7 @@ impl Observed {
             Statistic::Geometric {
                 geometric_mean,
                 cv_percent,
-            } => {
-                let variance = (cv_percent / 100.0).powi(2).ln_1p();
-                Self {
-                    centre: geometric_mean.ln(),
-                    skewed: false,
-                    variance: (variance > 0.0).then_some(variance),
-                    n,
-                }
-            }
+            } => logarithms(geometric_mean.ln(), (cv_percent / 100.0).powi(2).ln_1p()),
             Statistic::GeometricInterval {
                 geometric_mean,
                 low,
@@ -96,16 +125,13 @@ impl Observed {
                     + (5.0 * normal.powi(5) + 16.0 * normal.powi(3) + 3.0 * normal)
                         / (96.0 * freedom * freedom);
                 let error = (high / low).ln() / (2.0 * student);
-                Self {
-                    centre: geometric_mean.ln(),
-                    skewed: false,
-                    variance: Some(error * error * n),
-                    n,
-                }
+                logarithms(geometric_mean.ln(), error * error * n)
             }
-            Statistic::MeanRange { mean, .. } | Statistic::Mean { mean } => bare(mean, true),
+            Statistic::MeanRange { mean, .. } | Statistic::Mean { mean } => bare(mean, true, n),
+            // The median of a normal sample has π/2 times the variance of
+            // its mean.
             Statistic::MedianRange { median, .. } | Statistic::Median { median } => {
-                bare(median, false)
+                bare(median, false, n * std::f64::consts::FRAC_2_PI)
             }
         }
     }
@@ -125,6 +151,21 @@ pub enum Gauge {
     Ratio { over: usize, at: usize },
 }
 
+impl Gauge {
+    /// Whether the gauge summarises the whole disposition of its analyte:
+    /// clearance, total area, half-life or volume. Across subjects these
+    /// scatter together, nearly as one number.
+    pub const fn disposition(self) -> bool {
+        matches!(
+            self,
+            Self::Clearance { .. }
+                | Self::HalfLife
+                | Self::Volume { .. }
+                | Self::Area { to: None, .. }
+        )
+    }
+}
+
 /// One finding the synthesis weighs or withholds.
 #[derive(Debug)]
 pub struct Term {
@@ -136,6 +177,9 @@ pub struct Term {
     pub scale: f64,
     pub observed: Observed,
     pub role: Role,
+    /// Grid positions bounding the analyte's terminal phase: the last two
+    /// thirds of the span from its last dose to the last sample.
+    pub terminal: Option<(usize, usize)>,
 }
 
 /// One protocol: the course its arm's median member runs, and what the
@@ -147,8 +191,6 @@ pub struct Plan {
     pub study: usize,
     /// Position among the arms that contribute plans.
     pub arm: usize,
-    /// Subjects in the arm.
-    pub cohort: f64,
     pub weight_kg: f64,
     pub start: f64,
     pub episodes: Vec<Episode>,
@@ -158,8 +200,6 @@ pub struct Plan {
     /// Ascending hours at which the course is read.
     pub grid: Vec<f64>,
     pub last_dose: f64,
-    /// Grid positions bounding the terminal phase.
-    pub terminal: Option<(usize, usize)>,
     /// Grid positions searched for a peak.
     pub peak: Vec<usize>,
     pub terms: Vec<Term>,
@@ -266,6 +306,12 @@ fn plan(
             });
         }
     }
+    // A dose after the last sample cannot have moved what was measured.
+    intakes.retain(|intake| {
+        protocol
+            .sampled_h
+            .is_none_or(|sampled| intake.at <= sampled)
+    });
     intakes.sort_by(|earlier, later| earlier.at.total_cmp(&later.at));
     let traced = intakes.iter().any(|intake| intake.labelled);
     let first_dose = intakes.first().map_or(0.0, |intake| intake.at);
@@ -325,14 +371,26 @@ fn plan(
         subject: format!("{label} at {}", finding.at),
         reason,
     };
-    let terminal = protocol
-        .sampled_h
-        .filter(|sampled| *sampled > last_dose)
-        .map(|sampled| (last_dose + (sampled - last_dose) / 3.0, sampled));
+    let species = model.substances();
+    // The terminal phase of an analyte runs from its own last dose, or from
+    // the protocol's when the analyte was formed rather than given.
+    let terminal = |finding: &Finding| {
+        let substance = ledger.substances.place(&finding.analyte);
+        let given = intakes
+            .iter()
+            .filter(|intake| intake.substance == substance && intake.labelled == finding.labelled)
+            .map(|intake| intake.at)
+            .reduce(f64::max)
+            .unwrap_or(last_dose);
+        protocol
+            .sampled_h
+            .filter(|sampled| *sampled > given)
+            .map(|sampled| (given + (sampled - given) / 3.0, sampled))
+    };
     let mut grid = Vec::new();
     for finding in findings {
         let tail = |grid: &mut Vec<f64>| {
-            let (from, to) = terminal
+            let (from, to) = terminal(finding)
                 .ok_or_else(|| refuse(finding, "needs a sampling span past the last dose"))?;
             grid.extend([from, to]);
             Ok::<_, Refusal>(())
@@ -340,7 +398,7 @@ fn plan(
         match &finding.measure {
             Measure::Clearance(_) | Measure::HalfLife(_) | Measure::Volume(_) => tail(&mut grid)?,
             Measure::Peak(_) | Measure::PeakTime(_) => {
-                let horizon = terminal.map_or(PEAK_HORIZON, |(_, sampled)| {
+                let horizon = protocol.sampled_h.map_or(PEAK_HORIZON, |sampled| {
                     (sampled - last_dose).min(PEAK_HORIZON)
                 });
                 let mut after = PEAK_ONSET;
@@ -349,9 +407,6 @@ fn plan(
                     after *= PEAK_RATIO;
                 }
                 grid.push(last_dose + horizon);
-                if terminal.is_some() {
-                    tail(&mut grid)?;
-                }
             }
             Measure::Area { from_h, to_h, .. } => {
                 grid.push(*from_h);
@@ -384,7 +439,6 @@ fn plan(
         .map(|(index, _)| index)
         .collect();
 
-    let species = model.substances();
     let mut terms = Vec::new();
     for finding in findings {
         let substance = ledger.substances.place(&finding.analyte);
@@ -421,6 +475,7 @@ fn plan(
                     ClearanceUnit::LitresPerHour => 1.0,
                     ClearanceUnit::MillilitresPerMinute => 1000.0 / 60.0,
                     ClearanceUnit::LitresPerHourPerKilogram => 1.0 / weight_kg,
+                    ClearanceUnit::MillilitresPerHourPerKilogram => 1000.0 / weight_kg,
                     ClearanceUnit::MillilitresPerMinutePerKilogram => 1000.0 / 60.0 / weight_kg,
                 },
             ),
@@ -472,6 +527,15 @@ fn plan(
             scale,
             observed: Observed::of(finding.statistic, finding.n.unwrap_or(arm.n)),
             role: finding.role,
+            terminal: match gauge {
+                Gauge::Clearance { .. }
+                | Gauge::HalfLife
+                | Gauge::Volume { .. }
+                | Gauge::Area { to: None, .. } => {
+                    terminal(finding).map(|(from, to)| (position(from), position(to)))
+                }
+                _ => None,
+            },
         });
     }
 
@@ -508,13 +572,11 @@ fn plan(
         label,
         study: study_index,
         arm: arm_index,
-        cohort: f64::from(arm.n),
         weight_kg,
-        start: (-protocol.lead_h).min(first_dose).min(0.0),
+        start: first_dose.min(0.0),
         episodes,
         intakes,
         lens,
-        terminal: terminal.map(|(from, to)| (position(from), position(to))),
         peak,
         grid,
         last_dose,

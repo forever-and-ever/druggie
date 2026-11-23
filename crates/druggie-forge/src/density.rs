@@ -2,11 +2,17 @@
 //! gradient.
 //!
 //! A study's printed means are jointly normal on the log scale. What the
-//! model cannot know about a study is integrated out exactly: the offset of
-//! the population it drew from, and each arm's realised mean enzyme capacity,
-//! private clearance and volume. Each shifts every term in proportion to the
+//! model cannot know about a study is integrated out exactly: the offsets in
+//! clearance and in volume of the population it drew from, each arm's
+//! realised mean enzyme capacity, private clearance and volume, and each
+//! visit's realised mean drift in clearance and haste of absorption. Each shifts every term in proportion to the
 //! term's lean, so the covariance is a diagonal plus a few rank-one parts,
 //! inverted by the Woodbury identity.
+//!
+//! The leans are taken at one reference position and held there: the
+//! first-order linearisation of between-subject variability that population
+//! pharmacokinetics has long used. The caller sets the reference, and may
+//! move it once a pilot has found where the posterior lies.
 
 use druggie_engine::{
     ledger::Role,
@@ -16,8 +22,8 @@ use druggie_engine::{
 use rayon::prelude::*;
 
 use crate::{
-    evidence::{Evidence, Observed, Plan},
-    reading::{Reading, read},
+    evidence::{Evidence, Observed},
+    reading::{LATENTS, leans, read},
 };
 
 /// One study: the plans weighed together.
@@ -30,8 +36,13 @@ struct Block {
 }
 
 impl Block {
-    fn arm_count(&self) -> usize {
-        self.arms.iter().max().map_or(0, |last| last + 1)
+    fn place(&self, arm: usize, visit: usize) -> Place {
+        Place {
+            arm,
+            arms: self.arms.iter().max().map_or(0, |last| last + 1),
+            visit,
+            visits: self.plans.len(),
+        }
     }
 }
 
@@ -42,14 +53,25 @@ pub struct Density<'a> {
     blocks: Vec<Block>,
     /// Per plan, the coordinates its rows depend on.
     reach: Vec<Vec<usize>>,
+    /// Per plan and term, the lean at the reference position.
+    leans: Vec<Vec<[f64; LATENTS]>>,
 }
 
-/// One term's place in its study's joint likelihood.
+/// Where a plan sits in its study's joint likelihood: its arm among the
+/// study's arms and its visit among the study's protocols.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub arm: usize,
+    pub arms: usize,
+    pub visit: usize,
+    pub visits: usize,
+}
+
+/// One term's part in its study's joint likelihood.
 pub struct Row<R> {
     /// Printed centre less the model's, on the log scale.
     pub miss: R,
-    /// Variance private to the term: within-subject noise of the mean, and
-    /// discord.
+    /// Variance private to the term: the discord.
     pub own: R,
     /// Standard deviations of the shared shifts, one per integrated latent.
     pub loadings: Vec<R>,
@@ -110,23 +132,35 @@ fn joint<R: Real>(rows: &[Row<R>]) -> R {
 }
 
 impl<'a> Density<'a> {
-    pub fn new(model: &'a Model, evidence: &'a Evidence, discord: f64) -> Self {
+    /// The density with its leans taken at `reference`.
+    pub fn new(model: &'a Model, evidence: &'a Evidence, discord: f64, reference: &[f64]) -> Self {
         let mut density = Self {
             model,
             evidence,
             discord: Law::HalfNormal { scale: discord },
             blocks: Vec::new(),
             reach: Vec::new(),
+            leans: Vec::new(),
         };
+        density.linearise(reference);
         // A coordinate is relevant to a plan when moving it alone moves any
         // of the plan's rows from either of two unrelated base points.
-        let print = |plan: &Plan, moved: Option<usize>, base: f64| -> Vec<u64> {
+        let print = |plan: usize, moved: Option<usize>, base: f64| -> Vec<u64> {
             density
-                .rows(plan, (0, 1), |at| {
-                    if moved == Some(at) { base + 0.25 } else { base }
-                })
+                .rows(
+                    plan,
+                    Place {
+                        arm: 0,
+                        arms: 1,
+                        visit: 0,
+                        visits: 1,
+                    },
+                    |at| {
+                        if moved == Some(at) { base + 0.25 } else { base }
+                    },
+                )
                 .into_iter()
-                .flat_map(|(_, row)| {
+                .flat_map(|row| {
                     [row.miss, row.own, row.spread]
                         .into_iter()
                         .chain(row.loadings)
@@ -134,9 +168,8 @@ impl<'a> Density<'a> {
                 })
                 .collect()
         };
-        density.reach = evidence
-            .plans
-            .par_iter()
+        density.reach = (0..evidence.plans.len())
+            .into_par_iter()
             .map(|plan| {
                 let bases = [0.3, -0.45].map(|base| (base, print(plan, None, base)));
                 (0..density.dimension())
@@ -182,6 +215,17 @@ impl<'a> Density<'a> {
         density
     }
 
+    /// Take every lean afresh at `reference`.
+    pub fn linearise(&mut self, reference: &[f64]) {
+        let population = self.model.population(&reference[..self.model.keys().len()]);
+        self.leans = self
+            .evidence
+            .plans
+            .par_iter()
+            .map(|plan| leans(self.model, plan, &population))
+            .collect();
+    }
+
     /// The model's coordinates, then the discord.
     pub fn dimension(&self) -> usize {
         self.model.keys().len() + 1
@@ -192,50 +236,65 @@ impl<'a> Density<'a> {
     }
 
     /// Every term of a plan, fitted or withheld, as it enters its study's
-    /// likelihood, with its reading. `arm` is the arm's position among the
-    /// `arms` of the study.
+    /// likelihood.
     pub fn rows<R: Real>(
         &self,
-        plan: &Plan,
-        (arm, arms): (usize, usize),
+        plan: usize,
+        place: Place,
         coordinate: impl Fn(usize) -> R,
-    ) -> Vec<(Reading<R>, Row<R>)> {
+    ) -> Vec<Row<R>> {
         let last = self.model.keys().len();
         let coordinates: Vec<R> = (0..last).map(&coordinate).collect();
         let population = self.model.population(&coordinates);
         let discord = self.discord.value(coordinate(last));
         let spread = population.spread;
-        let shrink = plan.cohort.sqrt().recip();
+        let leans = &self.leans[plan];
+        let plan = &self.evidence.plans[plan];
         read(self.model, plan, &population)
             .into_iter()
             .zip(&plan.terms)
-            .map(|(reading, term)| {
+            .zip(leans)
+            .map(|((reading, term), &[enzyme, private, volume, haste])| {
                 let Observed {
-                    centre, skewed, n, ..
+                    centre,
+                    skewed,
+                    n,
+                    weight,
+                    ..
                 } = term.observed;
-                let [enzyme, private, volume, haste] = reading.lean;
-                let within =
-                    square(spread.wander * (enzyme + private)) + square(spread.occasion * haste);
-                let between = square(spread.enzyme * enzyme)
-                    + square(spread.private * private)
-                    + square(spread.volume * volume);
-                let total = between + within;
-                let mut miss = R::lift(centre) - reading.value.ln();
+                // The mean over the subjects behind a statistic strays from
+                // the population's by a spread over the root of what the
+                // statistic is worth in subjects.
+                let shrink = weight.sqrt().recip();
+                let drift = spread.wander.scale(enzyme + private);
+                let hurry = spread.occasion.scale(haste);
+                let total = square(spread.enzyme.scale(enzyme))
+                    + square(spread.private.scale(private))
+                    + square(spread.volume.scale(volume))
+                    + square(drift)
+                    + square(hurry);
+                let mut miss = R::lift(centre) - reading.ln();
                 if skewed {
-                    miss -= total.scale(0.5);
+                    // The logarithm of the mean of n log-normal values lies
+                    // above the mean of their logarithms by v/2 − (eᵛ − 1)/2n.
+                    miss -= (total - (total.exp() - R::ONE).scale(n.recip())).scale(0.5);
                 }
-                let mut loadings = vec![R::ZERO; 1 + 3 * arms];
-                loadings[0] = spread.cohort * (enzyme + private);
-                loadings[1 + 3 * arm] = (spread.enzyme * enzyme).scale(shrink);
-                loadings[2 + 3 * arm] = (spread.private * private).scale(shrink);
-                loadings[3 + 3 * arm] = (spread.volume * volume).scale(shrink);
-                let row = Row {
+                let mut loadings = vec![R::ZERO; 2 + 3 * place.arms + 2 * place.visits];
+                loadings[0] = spread.cohort.scale(enzyme + private);
+                loadings[1] = spread.build.scale(volume);
+                let person = 2 + 3 * place.arm;
+                loadings[person] = spread.enzyme.scale(enzyme * shrink);
+                loadings[person + 1] = spread.private.scale(private * shrink);
+                loadings[person + 2] = spread.volume.scale(volume * shrink);
+                let visit = 2 + 3 * place.arms + 2 * place.visit;
+                loadings[visit] = drift.scale(shrink);
+                loadings[visit + 1] = hurry.scale(shrink);
+                Row {
                     miss,
-                    own: within.scale(n.recip()) + square(discord),
+                    own: square(discord),
                     loadings,
                     spread: total,
-                };
-                (reading, row)
+                }
             })
             .collect()
     }
@@ -245,17 +304,32 @@ impl<'a> Density<'a> {
         let mut fitted = Vec::new();
         let mut log = R::ZERO;
         for (&plan, rows) in block.plans.iter().zip(rows) {
-            for (term, row) in self.evidence.plans[plan].terms.iter().zip(rows) {
+            let terms = &self.evidence.plans[plan].terms;
+            for (term, row) in terms.iter().zip(rows) {
                 if term.role != Role::Fit {
                     continue;
                 }
-                // The variance of logarithms across the arm's subjects is a
-                // scaled chi-square about the model's.
-                if let Some(printed) = term.observed.variance
-                    && term.observed.n > 1.0
-                {
+                // The variance of logarithms across the subjects is a scaled
+                // chi-square about the model's. The summaries of one
+                // analyte's disposition scatter as nearly one number, so
+                // they share its degrees of freedom between them.
+                if let Some(printed) = term.observed.variance {
+                    let kin: f64 = if term.gauge.disposition() {
+                        terms
+                            .iter()
+                            .filter(|other| {
+                                other.role == Role::Fit
+                                    && other.species == term.species
+                                    && other.gauge.disposition()
+                                    && other.observed.variance.is_some()
+                            })
+                            .map(|_| 1.0)
+                            .sum()
+                    } else {
+                        1.0
+                    };
                     log -= (row.spread.ln() + R::lift(printed) / row.spread)
-                        .scale(0.5 * (term.observed.n - 1.0));
+                        .scale(0.5 * term.observed.freedom / kin);
                 }
                 fitted.push(row);
             }
@@ -263,15 +337,15 @@ impl<'a> Density<'a> {
         log + joint(&fitted)
     }
 
-    /// The plans of each study with each plan's arm position and arm count.
-    pub fn studies(&self) -> impl Iterator<Item = Vec<(&Plan, (usize, usize))>> {
+    /// The plans of each study, each with its place.
+    pub fn studies(&self) -> impl Iterator<Item = Vec<(usize, Place)>> {
         self.blocks.iter().map(|block| {
-            let arms = block.arm_count();
             block
                 .plans
                 .iter()
                 .zip(&block.arms)
-                .map(|(&plan, &arm)| (&self.evidence.plans[plan], (arm, arms)))
+                .enumerate()
+                .map(|(visit, (&plan, &arm))| (plan, block.place(arm, visit)))
                 .collect()
         })
     }
@@ -286,8 +360,8 @@ impl<'a> Density<'a> {
     /// spread over the `W` slots `held` occupies.
     fn seeded<const P: usize, const W: usize>(
         &self,
-        plan: &Plan,
-        place: (usize, usize),
+        plan: usize,
+        place: Place,
         position: &[f64],
         local: &[(usize, usize)],
     ) -> Vec<Row<Dual<W>>> {
@@ -311,7 +385,7 @@ impl<'a> Density<'a> {
                 )
         })
         .into_iter()
-        .map(|(_, row)| Row {
+        .map(|row| Row {
             miss: widen(row.miss),
             own: widen(row.own),
             loadings: row.loadings.into_iter().map(widen).collect(),
@@ -323,7 +397,6 @@ impl<'a> Density<'a> {
     /// One block's log likelihood and its slope along each relevant
     /// coordinate, `W` coordinates to a pass.
     fn slopes<const W: usize>(&self, block: &Block, position: &[f64]) -> (f64, Vec<(usize, f64)>) {
-        let arms = block.arm_count();
         let mut value = 0.0;
         let mut slopes = Vec::with_capacity(block.relevant.len());
         for held in block.relevant.chunks(W) {
@@ -331,7 +404,8 @@ impl<'a> Density<'a> {
                 .plans
                 .par_iter()
                 .zip(&block.arms)
-                .map(|(&plan, &arm)| {
+                .enumerate()
+                .map(|(visit, (&plan, &arm))| {
                     // The plan differentiates only along what it depends on.
                     let local: Vec<(usize, usize)> = held
                         .iter()
@@ -339,8 +413,7 @@ impl<'a> Density<'a> {
                         .filter(|(_, index)| self.reach[plan].contains(index))
                         .map(|(slot, &index)| (index, slot))
                         .collect();
-                    let plan = &self.evidence.plans[plan];
-                    let place = (arm, arms);
+                    let place = block.place(arm, visit);
                     match local.len() {
                         0..=8 => self.seeded::<8, W>(plan, place, position, &local),
                         9..=16 => self.seeded::<16, W>(plan, place, position, &local),

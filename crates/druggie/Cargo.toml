@@ -1,0 +1,34 @@
+[package]
+name = "druggie"
+default-run = "druggie"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+autobins = false
+description = "Bayesian calculator of caffeine and its metabolites remaining in the body"
+publish = false
+
+[[bin]]
+name = "druggie"
+path = "src/main.rs"
+
+[features]
+egui-test = ["eternalist-apps/egui-test"]
+
+[dependencies]
+anyhow.workspace = true
+brass_poolrooms.workspace = true
+druggie-contract.workspace = true
+druggie-engine.workspace = true
+egui.workspace = true
+eternalist-apps.workspace = true
+jiff.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+brass_poolrooms = { workspace = true, features = ["glyph-audit"] }
+
+[lints]
+workspace = true

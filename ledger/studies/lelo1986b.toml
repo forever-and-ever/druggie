@@ -1,0 +1,64 @@
+design = "One group dosed to steady state: 200 mg of caffeine every 8 h for three days, sampled over the dosing interval that followed the morning dose on day 3."
+audit = "Read from the full text by a language model returning page-cited fragments, 2026-11-22; every number below was re-read against its fragment."
+note = "The subjects are five of the six men of lelo1986a. The source derives fractional conversions and partial clearances from these areas and that study's clearances; the areas carry the evidence and the derived figures are not entered."
+
+[source]
+id = "lelo1986b"
+citation = "Lelo A, Miners JO, Robson RA, Birkett DJ. Quantitative assessment of caffeine partial clearances in man. Br J Clin Pharmacol. 1986;22(2):183-186."
+year = 1986
+doi = "10.1111/j.1365-2125.1986.tb05247.x"
+pmid = "3756066"
+basis = "full_text"
+artifact = "c3ae3c3333278a0d18dc057586c8727350a552912b261a5c6bad9f5dcb6f53c0"
+
+[[arm]]
+id = "men"
+n = 5
+female = 0
+age_years = { min = 19, max = 21 }
+weight_kg = { min = 62, max = 104 }
+description = "Healthy non-smoking men, free of other methylxanthines for four days before and throughout."
+
+[[protocol]]
+id = "steady"
+arm = "men"
+matrix = "plasma"
+dose = [{ substance = "caffeine", amount = { mg = 200 }, by = { oral = { absorption = "solid" } }, repeat = { doses = 7, every_h = 8.0 } }]
+sampled_h = 56.0
+note = "Gelatin capsules. Hour zero is the first dose; the sampled interval runs from the seventh dose at 48 h to 56 h."
+
+[[finding]]
+protocol = "steady"
+analyte = "caffeine"
+measure = { area = { from_h = 48.0, to_h = 56.0, unit = "mg.h/L" } }
+statistic = { mean = 20.64, sd = 7.28 }
+role = "fit"
+at = "p. 185"
+quote = "20.64 ± 7.28"
+
+[[finding]]
+protocol = "steady"
+analyte = "paraxanthine"
+measure = { area = { from_h = 48.0, to_h = 56.0, unit = "mg.h/L" } }
+statistic = { mean = 16.52, sd = 5.08 }
+role = "fit"
+at = "p. 185"
+quote = "16.52 ± 5.08"
+
+[[finding]]
+protocol = "steady"
+analyte = "theobromine"
+measure = { area = { from_h = 48.0, to_h = 56.0, unit = "mg.h/L" } }
+statistic = { mean = 3.76, sd = 1.44 }
+role = "fit"
+at = "p. 185"
+quote = "3.76 ± 1.44"
+
+[[finding]]
+protocol = "steady"
+analyte = "theophylline"
+measure = { area = { from_h = 48.0, to_h = 56.0, unit = "mg.h/L" } }
+statistic = { mean = 1.62, sd = 0.54 }
+role = "fit"
+at = "p. 185"
+quote = "1.62 ± 0.54"
