@@ -24,7 +24,7 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 - Survey coefficients (Tantcheva-Poór 1999) enter as priors on effects, never as findings; the assumption is declared in the ledger.
 - Saliva: half-lives are fitted, clearances and volumes are context.
 - PK-DB is an index to sources, never independent evidence.
-- Phosphor: proposed Brass Poolrooms water optics law for the Scope. Unanswered by the owner; note filed against Brass Poolrooms (`phosphor-water-optics`). Until then the Scope paints its own glass.
+- Phosphor: decided by the owner. Brass takes only the coupling, after V0: inside a declared rectangle water stops refracting and its disturbance tears lines and adds noise. All style stays in the Scope's own painter. Note `phosphor-water-optics` against Brass Poolrooms.
 
 ## State
 
