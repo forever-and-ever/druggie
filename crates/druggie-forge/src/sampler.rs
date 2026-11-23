@@ -94,13 +94,17 @@ fn chain(
 ) -> Result<Run, Failure> {
     // Study offsets and population medians trade against each other along
     // ridges no diagonal metric follows; the low-rank metric learns them.
-    let settings = LowRankNutsSettings {
+    let mut settings = LowRankNutsSettings {
         num_tune: schedule.tune,
         num_draws: schedule.draws,
         maxdepth: schedule.depth,
         seed: schedule.seed,
         ..LowRankNutsSettings::default()
     };
+    // Spreads the evidence barely holds off zero make funnels, where a step
+    // sized for the bulk of the posterior diverges; a stricter acceptance
+    // target shortens it.
+    settings.adapt_options.step_size_settings.target_accept = 0.9;
     let mut rng = StdRng::seed_from_u64(schedule.seed.wrapping_add(index));
     let start: Vec<f64> = start
         .iter()

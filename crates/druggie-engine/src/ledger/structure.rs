@@ -83,21 +83,22 @@ pub struct Size {
     pub volume: Allometry,
 }
 
-/// Standard deviations of log parameters. Evidence that cannot split a
-/// variance between two of these leaves it where the ledger assigns it.
+/// Standard deviations of log parameters, and how one of them divides.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Variability {
-    /// Between people, in shared-enzyme capacity.
-    pub enzyme: Deviation,
+    /// Of shared-enzyme capacity on one occasion: what persists in a person
+    /// and what drifts from one occasion to another, together.
+    pub sway: Deviation,
+    /// The share of the sway's variance that is one person's drift from
+    /// occasion to occasion.
+    pub drift: Fraction,
     /// Between people, in clearance the enzyme does not carry.
     pub private: Deviation,
     /// Between people, in apparent volume.
     pub volume: Deviation,
     /// Between intakes, in absorption rate.
     pub occasion: Deviation,
-    /// Within one person from one occasion to another, in clearance.
-    pub wander: Deviation,
     /// Between the populations studies draw from, in clearance.
     pub cohort: Deviation,
     /// Between the populations studies draw from, in apparent volume.

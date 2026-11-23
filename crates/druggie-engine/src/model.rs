@@ -29,6 +29,9 @@ pub enum Key {
     Turnover,
     Absorption(usize),
     Fed,
+    /// The share of the sway's variance that is one person's drift from
+    /// occasion to occasion.
+    Drift,
     /// The power of weight over the reference weight that clearance follows.
     ClearanceExponent,
     /// The power of weight over the reference weight that volume follows.
@@ -38,14 +41,15 @@ pub enum Key {
     Effect(usize),
 }
 
-/// A source of variability the population carries a spread for.
+/// A spread the ledger puts a prior on.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Latent {
-    Enzyme,
+    /// Enzyme capacity on one occasion: what persists in a person and what
+    /// drifts, together.
+    Sway,
     Private,
     Volume,
     Occasion,
-    Wander,
     Cohort,
     Build,
 }
@@ -104,7 +108,8 @@ enum Quantity {
     Free(usize),
 }
 
-/// One spread, or one of anything, per [`Latent`].
+/// The spreads a population carries, each the standard deviation of a
+/// logarithm.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spreads<T> {
     pub enzyme: T,
@@ -143,6 +148,21 @@ pub struct Cargo {
     pub product: f64,
     /// Standard deviation of the logarithm between servings of one product.
     pub serving: f64,
+}
+
+/// The spreads as the ledger holds them. Evidence fixes how far enzyme
+/// capacity sits from the median on one occasion far better than it splits
+/// that between the person and the day, so the two are held as their sum and
+/// the day's share of it.
+#[derive(Debug)]
+struct Scatter {
+    sway: Quantity,
+    drift: Quantity,
+    private: Quantity,
+    volume: Quantity,
+    occasion: Quantity,
+    cohort: Quantity,
+    build: Quantity,
 }
 
 #[derive(Debug)]
@@ -218,7 +238,7 @@ pub struct Model {
     turnover_half_life: Quantity,
     absorption: Vec<Quantity>,
     fed: Quantity,
-    spreads: Spreads<Quantity>,
+    scatter: Scatter,
     effects: Vec<Effect>,
     carriers: Vec<Carrier>,
     reference_weight: f64,
@@ -403,12 +423,12 @@ impl Model {
             coordinates.exponent(Key::ClearanceExponent, ledger.size.clearance.exponent);
         let volume_exponent =
             coordinates.exponent(Key::VolumeExponent, ledger.size.volume.exponent);
-        let spreads = Spreads {
-            enzyme: coordinates.spread(Latent::Enzyme, ledger.variability.enzyme),
+        let scatter = Scatter {
+            sway: coordinates.spread(Latent::Sway, ledger.variability.sway),
+            drift: coordinates.fraction(Key::Drift, ledger.variability.drift),
             private: coordinates.spread(Latent::Private, ledger.variability.private),
             volume: coordinates.spread(Latent::Volume, ledger.variability.volume),
             occasion: coordinates.spread(Latent::Occasion, ledger.variability.occasion),
-            wander: coordinates.spread(Latent::Wander, ledger.variability.wander),
             cohort: coordinates.spread(Latent::Cohort, ledger.variability.cohort),
             build: coordinates.spread(Latent::Build, ledger.variability.build),
         };
@@ -457,7 +477,7 @@ impl Model {
             turnover_half_life,
             absorption,
             fed,
-            spreads,
+            scatter,
             effects,
             carriers: ledger
                 .vehicles
@@ -543,6 +563,7 @@ impl Model {
             Quantity::Free(index) => self.laws[index].value(coordinates[index]),
         };
         let values = |quantities: &[Quantity]| quantities.iter().map(|&q| value(q)).collect();
+        let (sway, drift) = (value(self.scatter.sway), value(self.scatter.drift));
         let mut totals = vec![R::ZERO; self.substances()];
         for passage in &self.passages {
             totals[passage.source] += value(passage.weight);
@@ -568,13 +589,13 @@ impl Model {
             clearance_exponent: value(self.clearance_exponent),
             volume_exponent: value(self.volume_exponent),
             spread: Spreads {
-                enzyme: value(self.spreads.enzyme),
-                private: value(self.spreads.private),
-                volume: value(self.spreads.volume),
-                occasion: value(self.spreads.occasion),
-                wander: value(self.spreads.wander),
-                cohort: value(self.spreads.cohort),
-                build: value(self.spreads.build),
+                enzyme: sway * (R::ONE - drift).sqrt(),
+                private: value(self.scatter.private),
+                volume: value(self.scatter.volume),
+                occasion: value(self.scatter.occasion),
+                wander: sway * drift.sqrt(),
+                cohort: value(self.scatter.cohort),
+                build: value(self.scatter.build),
             },
             effect: self
                 .effects

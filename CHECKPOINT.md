@@ -19,6 +19,7 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 - Model and inference: `docs/model.md`. Rules of evidence: `docs/ledger.md`.
 - The enzyme's value at the start of a course is the closed-form relaxation through every dated Factor before it; nothing before the first intake is integrated.
 - Study-level offsets are integrated out in clearance (cohort) and in volume (build); at run time both belong to the person.
+- Enzyme capacity's spread is held as its one-occasion total (sway) and the share of that variance that is day-to-day drift; one-visit studies fix the first and say nothing of the second, whose prior comes from replicate visits the fit does not use.
 - A course too stiff to finish within its step allowance reads as not-a-number, which the sampler takes as a rejected proposal.
 - Survey coefficients (Tantcheva-Poór 1999) enter as priors on effects, never as findings; the assumption is declared in the ledger.
 - Saliva: half-lives are fitted, clearances and volumes are context.

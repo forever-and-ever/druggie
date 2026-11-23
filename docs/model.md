@@ -61,14 +61,18 @@ under its prior except the spreads:
 |---|---|---|
 | clearance, volume, half-occupancy, turnover, absorption rate, fed multiplier, effect | log-normal | median and fold: 95 % within median ÷ fold and median × fold |
 | route share weight | log-normal, normalised over the routes of a source | share and the source's share spread |
-| bioavailability, carriage | logit-normal | median and spread |
+| bioavailability, carriage, drift share | logit-normal | median and spread |
 | size exponents | normal | mean and standard deviation |
 | spreads | half-normal on the natural scale | scale |
 
 Seven spreads are standard deviations of logarithms: between people in enzyme
 capacity, private clearance and volume; between occasions in absorption haste
-(`occasion`) and in clearance (`wander`); and between the populations
-studies draw from, in clearance (`cohort`) and in volume (`build`). The synthesis adds one more, the `discord`:
+(`occasion`) and in clearance (wander); and between the populations
+studies draw from, in clearance (`cohort`) and in volume (`build`). One-visit
+studies fix the sum of the enzyme and wander variances and say nothing of how
+it divides, so the ledger's coordinates are that sum (`sway`) and the share of
+it that is wander (`drift`); the two spreads are derived. The share's prior
+comes from replicate visits the fit does not use. The synthesis adds one more, the `discord`:
 the disagreement between the model and a printed statistic that no modelled
 variance explains.
 

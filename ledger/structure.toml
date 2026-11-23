@@ -39,15 +39,15 @@ because = "Methylxanthines spread through body water, which in adults of ordinar
 sources = ["abernethy1985a"]
 
 [variability]
-enzyme = { half_normal = 0.8 }
+sway = { half_normal = 0.8 }
+drift = { median = 0.05, spread = 0.85 }
 private = { half_normal = 0.5 }
 volume = { half_normal = 0.3 }
 occasion = { half_normal = 0.8 }
-wander = { half_normal = 0.12 }
 cohort = { half_normal = 0.3 }
 build = { half_normal = 0.2 }
-because = "Each prior is weakly informative but one. How far one person's clearance strays from occasion to occasion has been measured: five volunteers given caffeine on three occasions without a drug cleared it with a within-person spread of 0.10, computed by the ledger's author from the individual values of Table 1, and four healthy men studied twice varied by less than 10 % from their own mean. The prior on that spread is set by those."
-sources = ["broughton1981", "desmond1980"]
+because = "Enzyme-carried clearance on a given occasion sits off the median for two reasons: who the person is, and how that day differs from their other days. The studies fix the two together far better than apart, so the ledger holds their sum, the sway, and the share of its variance that is day-to-day drift. Each prior is weakly informative but that share, which has been measured. The two placebo visits of five volunteers, which the fit does not use, differ within a person by a spread of 0.067, between 0.04 and 0.19 at 95 %, computed by the ledger's author from the individual values of Table 1; four healthy men studied twice varied by less than 10 % from their own mean. A survey of 786 adults put 95 % of individuals within 0.46 to 2.20 times their predicted clearance, a spread of 0.40. A drift of 0.09 in a sway of 0.40 is a twentieth of its variance, and the prior on the share is centred there, reaching from a hundredth to a quarter."
+sources = ["broughton1981", "desmond1980", "tantcheva1999"]
 
 [synthesis]
 discord = { half_normal = 0.15 }

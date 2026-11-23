@@ -82,22 +82,27 @@ fn structure(ledger: &Ledger) -> Result<(), Fault> {
     }
 
     let Variability {
-        enzyme,
+        sway,
+        drift,
         private,
         volume,
         occasion,
-        wander,
         cohort,
         build,
         because,
         sources,
     } = &ledger.variability;
+    drift.check("the drift share of the sway")?;
+    demand(
+        drift.median() > 0.0 && drift.median() < 1.0,
+        "the drift share of the sway",
+        "needs to lie strictly between nothing and all",
+    )?;
     for (deviation, subject) in [
-        (enzyme, "enzyme"),
+        (sway, "sway"),
         (private, "private"),
         (volume, "volume"),
         (occasion, "occasion"),
-        (wander, "wander"),
         (cohort, "cohort"),
         (build, "build"),
     ] {

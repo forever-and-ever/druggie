@@ -142,7 +142,7 @@ pub enum Domain {
 /// The revision of the kinetics, the model and the forge's likelihood. Raise
 /// it with any change to them that changes what a posterior means: the seal
 /// covers it, so every posterior forged before turns stale.
-const SYNTHESIS: &[u8] = b"synthesis/2";
+const SYNTHESIS: &[u8] = b"synthesis/3";
 
 /// SHA-256 over what decides a posterior: the structure, the factors, the
 /// studies, and the revision of the synthesis. A posterior forged under one

@@ -45,11 +45,11 @@ searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list
 
 [[factor.level]]
 id = "light"
-name = "10 or fewer cigarettes a day"
+name = "Up to 10 a day"
 
 [[factor.level]]
 id = "heavy"
-name = "More than 10 cigarettes a day"
+name = "More than 10 a day"
 
 [[factor.ruling]]
 on = "abundance"
@@ -66,7 +66,7 @@ searched = "PK-DB's index of 105 caffeine-dosed human studies and a curated list
 
 [[factor.level]]
 id = "litre-daily"
-name = "About a litre a day (four mugs)"
+name = "A litre a day"
 
 [[factor.ruling]]
 on = "abundance"
