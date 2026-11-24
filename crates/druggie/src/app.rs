@@ -499,9 +499,6 @@ impl Druggie {
             .position(|hour| *hour >= now_h)
             .unwrap_or(outlook.grid.len().saturating_sub(1));
         for (substance, entry) in self.ledger.substances.iter().enumerate() {
-            if !self.shown[substance] {
-                continue;
-            }
             let band = outlook.bands[substance].of(self.reading)[at];
             datum(
                 ui,
