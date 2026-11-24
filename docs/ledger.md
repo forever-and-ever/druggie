@@ -75,7 +75,7 @@ sex or age, in which case nobody chooses it.
    the embedded posterior no longer bears the ledger's seal.
 2. `cargo run --release -p druggie-forge -- probe` lists every plan and checks
    the gradient against finite differences.
-3. `cargo run --release -p druggie-forge -- strike` forges
+3. `cargo run --release -p druggie-forge -- quench` forges
    `posterior/posterior.bin` and `posterior/report.txt`. Read the report: split
    R-hat near 1, no coordinate short of effective samples, few divergences,
    and no term standing far from its prediction without a reason you can name.

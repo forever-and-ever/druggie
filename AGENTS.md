@@ -3,7 +3,7 @@ druggie: Bayesian calculator of what remains in the body after an intake; caffei
 ## gate
 - `cargo fmt --all && ./check.py check` after edits; green = done
 - `cargo run --release -p druggie-forge -- probe` after touching model, likelihood or `ledger/`: gradient miss stays below 1e-3
-- `cargo run --release -p druggie-forge -- strike` after editing `ledger/structure.toml`, `ledger/factors.toml` or `ledger/studies/`; gate fails until struck
+- `cargo run --release -p druggie-forge -- quench` after editing `ledger/structure.toml`, `ledger/factors.toml` or `ledger/studies/`; gate fails until quenched
 - `scripts/playtest OUT_DIR` for hermetic screenshot of running app
 
 ## invariants
@@ -27,6 +27,6 @@ druggie: Bayesian calculator of what remains in the body after an intake; caffei
 - Factor: anything that may move a parameter; held at a Level
 - Ruling: a Factor's verdict on one channel
 - Twin: one simulated body; a joint draw of everything uncertain
-- Scope: phosphor graph instrument; Trace: one Substance on it; Reticle: its pointer readout
-- strike: one forge run producing posterior sealed to ledger
+- Scope: phosphor graph instrument, ≠ remit (what model leaves out); Trace: one Substance on it; Reticle: its pointer readout
+- quench: one forge run producing posterior sealed to ledger
 - amount: mg in body; ≠ concentration, mg/L in plasma

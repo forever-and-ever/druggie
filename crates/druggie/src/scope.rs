@@ -388,7 +388,7 @@ impl Scope<'_> {
                 4.0,
             ));
         }
-        // The median is struck three times, widest and faintest first: the
+        // The median is stroked three times, widest and faintest first: the
         // bloom of a bright line on a tube.
         for (width, alpha) in [(7.0, 18), (3.5, 60), (1.6, 255)] {
             painter.add(Shape::line(median.clone(), Stroke::new(width, lit(alpha))));

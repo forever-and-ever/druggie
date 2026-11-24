@@ -136,7 +136,7 @@ pub enum Domain {
     /// How printed evidence is weighed.
     Inference,
     /// What the model declines to describe.
-    Scope,
+    Remit,
 }
 
 /// The revision of the kinetics, the model and the forge's likelihood. Raise
@@ -159,7 +159,7 @@ impl Seal {
         &self.0
     }
 
-    fn strike(leaves: &[(&str, &str)]) -> Self {
+    fn impress(leaves: &[(&str, &str)]) -> Self {
         let mut hasher = Sha256::new();
         hasher.update(SYNTHESIS);
         for (path, text) in leaves {
@@ -286,7 +286,7 @@ impl Ledger {
             sources: Table::gather(sources)?,
             studies,
             assumptions: Table::gather(assumptions.assumption)?,
-            seal: Seal::strike(leaves),
+            seal: Seal::impress(leaves),
         };
         audit::audit(&ledger)?;
         Ok(ledger)

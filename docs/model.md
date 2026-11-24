@@ -125,7 +125,7 @@ Findings marked `holdout` are predicted and reported but not weighed;
 
 ## Sampling
 
-`druggie-forge strike` runs the No-U-Turn sampler (nuts-rs, low-rank mass
+`druggie-forge quench` runs the No-U-Turn sampler (nuts-rs, low-rank mass
 matrix): a two-chain pilot from the prior's centre, a re-linearisation at the
 pilot's mean, then the final chains. Gradients are forward-mode, each study
 differentiating only along the coordinates that move it. The account in
@@ -136,8 +136,8 @@ each term's standardised miss.
 `posterior/posterior.bin` holds the draws at single precision under the
 ledger's seal, a SHA-256 over `structure.toml`, `factors.toml` and every
 study. It is embedded at build time; the engine refuses a posterior whose seal
-is not the embedded ledger's, and the gate fails until the forge strikes
-again.
+is not the embedded ledger's, and the gate fails until the forge quenches a
+new one.
 
 ## The Ensemble at run time
 

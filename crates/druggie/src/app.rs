@@ -691,7 +691,7 @@ impl Druggie {
         let labels: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut order: Vec<usize> = (0..self.casebook.intake.len()).collect();
         order.sort_by_key(|&index| Reverse(self.casebook.intake[index].at));
-        let mut struck = None;
+        let mut condemned = None;
         for index in order.into_iter().take(LISTED) {
             let entry = &mut self.casebook.intake[index];
             let held = self
@@ -788,16 +788,16 @@ impl Druggie {
                         .size(MechanismSize::Small)
                         .show(ui);
                     self.water.checkbox(&fed);
-                    let strike = Monoglyph::symbol(Symbol::Delete).show(ui);
-                    self.water.monoglyph(&strike);
-                    if strike.clicked() {
-                        struck = Some(index);
+                    let axe = Monoglyph::symbol(Symbol::Delete).show(ui);
+                    self.water.monoglyph(&axe);
+                    if axe.clicked() {
+                        condemned = Some(index);
                     }
                 });
             });
         }
-        if let Some(index) = struck {
-            let _struck = self.casebook.intake.remove(index);
+        if let Some(index) = condemned {
+            let _axed = self.casebook.intake.remove(index);
         }
     }
 

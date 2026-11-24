@@ -46,9 +46,9 @@ inference.
     cargo run --release -p druggie
 
 The gate is `./check.py check`. After any edit to the ledger's structure,
-Factors or studies the posterior must be struck again:
+Factors or studies the posterior must be quenched again:
 
-    cargo run --release -p druggie-forge -- strike
+    cargo run --release -p druggie-forge -- quench
 
 ## Layout
 

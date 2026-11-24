@@ -1,4 +1,4 @@
-//! The account of a strike: whether the chains agree, what each quantity
+//! The account of a quench: whether the chains agree, what each quantity
 //! became, and how each printed statistic sits against the posterior.
 
 use std::fmt::Write as _;

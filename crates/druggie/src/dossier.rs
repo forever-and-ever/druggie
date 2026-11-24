@@ -247,7 +247,7 @@ pub fn show(
             );
             body(
                 ui,
-                "Nothing here is a single number. Every quantity is a distribution, struck by \
+                "Nothing here is a single number. Every quantity is a distribution, reached by \
                  weighing published human studies against the model, and every band on the \
                  Scope is that distribution run forward through your intakes.",
             );
@@ -476,7 +476,7 @@ pub fn show(
             for (domain, title) in [
                 (Domain::Physiology, "What a body is taken to be"),
                 (Domain::Inference, "How the evidence is weighed"),
-                (Domain::Scope, "What is left out"),
+                (Domain::Remit, "What is left out"),
             ] {
                 head(ui, title);
                 for assumption in ledger

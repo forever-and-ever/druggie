@@ -1,4 +1,4 @@
-//! The forge: weighs the ledger's evidence and strikes the posterior the
+//! The forge: weighs the ledger's evidence and quenches the posterior the
 //! application carries.
 
 mod density;
@@ -21,7 +21,7 @@ use crate::{
     sampler::{Failure, Schedule, sample},
 };
 
-const USAGE: &str = "usage: druggie-forge probe | strike [--chains N] [--tune N] [--draws N] [--depth N] [--seed N]";
+const USAGE: &str = "usage: druggie-forge probe | quench [--chains N] [--tune N] [--draws N] [--depth N] [--seed N]";
 
 fn main() -> ExitCode {
     match run() {
@@ -72,7 +72,7 @@ fn run() -> Result<(), Failure> {
     );
     match command.as_str() {
         "probe" => probe(&density, &start),
-        "strike" => strike(&ledger, &mut density, schedule, &start),
+        "quench" => quench(&ledger, &mut density, schedule, &start),
         _ => Err(USAGE.into()),
     }
 }
@@ -145,7 +145,7 @@ const PILOT: Schedule = Schedule {
     seed: 0,
 };
 
-fn strike(
+fn quench(
     ledger: &Ledger,
     density: &mut Density<'_>,
     schedule: Schedule,
