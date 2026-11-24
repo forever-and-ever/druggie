@@ -9,11 +9,14 @@ use jiff::tz::TimeZone;
 
 use crate::{casebook::Window, outlook::Outlook};
 
-/// The phosphors, one per substance in ledger order.
-pub const PHOSPHORS: [Color32; 4] = [
+/// The phosphors, one per substance in ledger order. Every pair stays apart
+/// to an eye without red cones or without green: no closer than 0.13 in
+/// Oklab under Machado's simulation of protanopia and of deuteranopia. A new
+/// phosphor keeps that distance from the rest.
+const PHOSPHORS: [Color32; 4] = [
     Color32::from_rgb(255, 186, 73),
     Color32::from_rgb(96, 255, 198),
-    Color32::from_rgb(255, 118, 196),
+    Color32::from_rgb(255, 102, 140),
     Color32::from_rgb(120, 196, 255),
 ];
 const TUBE: Color32 = Color32::from_rgb(5, 11, 11);
@@ -25,6 +28,10 @@ const GRAIN: Color32 = Color32::from_rgb(190, 255, 225);
 /// Square points of tube to one fleck of grain, and the most flecks drawn.
 const GRAIN_SPARSITY: f32 = 640.0;
 const GRAIN_MOST: f32 = 2000.0;
+/// The height of one row of a readout.
+const PITCH: f32 = 16.0;
+/// The rows [`apportion`] takes: a title, the bar, and two of names.
+const BUDGET_ROWS: f32 = 4.0;
 
 /// The phosphor of a substance, by its ledger position.
 pub const fn phosphor(substance: usize) -> Color32 {
@@ -453,15 +460,15 @@ impl Scope<'_> {
             ));
         }
         let budget = shown.first().and_then(|&substance| {
-            let budget = outlook.budget.as_ref()?[substance][at];
+            let budget = outlook.budget.as_ref()?[substance].of(self.reading)[at]?;
             Some((substance, budget))
         });
-        let pitch = 16.0;
         #[expect(
             clippy::cast_precision_loss,
             reason = "a readout has a handful of lines"
         )]
-        let height = pitch * lines.len() as f32 + if budget.is_some() { 44.0 } else { 12.0 };
+        let rows = lines.len() as f32 + if budget.is_some() { BUDGET_ROWS } else { 0.0 };
+        let height = PITCH * rows + 12.0;
         let width = 250.0;
         let corner = pos2(
             if x + 14.0 + width < plot.right() {
@@ -469,7 +476,10 @@ impl Scope<'_> {
             } else {
                 x - 14.0 - width
             },
-            (pointer.y - height / 2.0).clamp(plot.top() + 4.0, plot.bottom() - height - 4.0),
+            // Not a clamp: a plot shorter than the card keeps the card's top.
+            (pointer.y - height / 2.0)
+                .min(plot.bottom() - height - 4.0)
+                .max(plot.top() + 4.0),
         );
         let card = Rect::from_min_size(corner, vec2(width, height));
         painter.rect_filled(card, 2.0, faint(TUBE, 235));
@@ -482,12 +492,13 @@ impl Scope<'_> {
         let mut line = card.min + vec2(8.0, 6.0);
         for (text, colour) in lines {
             painter.text(line, Align2::LEFT_TOP, text, font.clone(), colour);
-            line.y += pitch;
+            line.y += PITCH;
         }
         if let Some((substance, budget)) = budget {
             apportion(
                 painter,
-                Rect::from_min_size(line + vec2(0.0, 4.0), vec2(width - 16.0, 8.0)),
+                line,
+                width - 16.0,
                 budget,
                 font,
                 self.traces[substance].0,
@@ -496,45 +507,65 @@ impl Scope<'_> {
     }
 }
 
-/// The names and tints of a budget's four shares, in the order they stack.
-pub const SHARES: [(&str, Color32); 4] = [
-    ("EVIDENCE", Color32::from_rgb(214, 214, 214)),
-    ("YOU", Color32::from_rgb(120, 196, 255)),
-    ("PRODUCT", Color32::from_rgb(255, 186, 73)),
-    ("OCCASION", Color32::from_rgb(96, 255, 198)),
+/// The names and tints of a budget's four shares, in the order they stack:
+/// from what holds of everyone to what holds of one day. The tints are one
+/// hue at four lightnesses, so that no share wears a phosphor and their
+/// order needs no colour vision.
+const SHARES: [(&str, Color32); 4] = [
+    ("EVIDENCE", Color32::from_rgb(213, 243, 232)),
+    ("YOU", Color32::from_rgb(165, 194, 183)),
+    ("PRODUCT", Color32::from_rgb(119, 147, 137)),
+    ("OCCASION", Color32::from_rgb(76, 103, 94)),
 ];
 
-/// A bar split by what the spread of one Trace is made of, with its legend
-/// beneath.
-fn apportion(painter: &egui::Painter, bar: Rect, budget: Budget, font: &egui::FontId, trace: &str) {
+/// What the spread of one Trace is made of, in [`BUDGET_ROWS`] rows from
+/// `corner`: a title, a bar split by share, and every share by name.
+fn apportion(
+    painter: &egui::Painter,
+    corner: Pos2,
+    width: f32,
+    budget: Budget,
+    font: &egui::FontId,
+    trace: &str,
+) {
     let shares = [
         budget.evidence,
         budget.person,
         budget.product,
         budget.occasion,
     ];
-    let mut left = bar.left();
-    for (share, (_, tint)) in shares.iter().zip(SHARES) {
-        let width = bar.width() * share;
-        painter.rect_filled(
-            Rect::from_min_size(pos2(left, bar.top()), vec2(width, bar.height())),
-            0.0,
-            tint,
-        );
-        left += width;
-    }
-    let lead = shares
-        .iter()
-        .zip(SHARES)
-        .max_by(|(left, _), (right, _)| left.total_cmp(right))
-        .map_or_else(String::new, |(share, (name, _))| {
-            format!("{trace} SPREAD: {:.0}% {name}", 100.0 * share)
-        });
     painter.text(
-        pos2(bar.left(), bar.bottom() + 4.0),
+        corner,
         Align2::LEFT_TOP,
-        lead,
+        format!("{trace} SPREAD"),
         font.clone(),
         LEGEND,
     );
+    let bar = Rect::from_min_size(corner + vec2(0.0, PITCH + 4.0), vec2(width, PITCH - 8.0));
+    let mut left = bar.left();
+    for (share, (_, tint)) in shares.iter().zip(SHARES) {
+        let span = bar.width() * share;
+        painter.rect_filled(
+            Rect::from_min_size(pos2(left, bar.top()), vec2(span, bar.height())),
+            0.0,
+            tint,
+        );
+        left += span;
+    }
+    let cells = [(0.0, 2.0), (0.5, 2.0), (0.0, 3.0), (0.5, 3.0)];
+    for ((share, (name, tint)), (across, down)) in shares.iter().zip(SHARES).zip(cells) {
+        let cell = corner + vec2(across * width, down * PITCH);
+        painter.rect_filled(
+            Rect::from_min_size(cell + vec2(0.0, 3.0), vec2(8.0, 8.0)),
+            0.0,
+            tint,
+        );
+        painter.text(
+            cell + vec2(12.0, 0.0),
+            Align2::LEFT_TOP,
+            format!("{name} {:.0}%", 100.0 * share),
+            font.clone(),
+            LEGEND,
+        );
+    }
 }

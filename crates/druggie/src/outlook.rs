@@ -33,20 +33,34 @@ pub struct Demand {
     pub case: Case,
 }
 
-/// One substance's bands: per grid time, the quantiles of the ensemble.
-pub struct Bands {
-    pub amount: Vec<[f32; 5]>,
-    pub concentration: Vec<[f32; 5]>,
+/// One value for each Reading.
+pub struct Readings<T> {
+    amount: T,
+    concentration: T,
 }
 
-impl Bands {
-    pub fn of(&self, reading: Reading) -> &[[f32; 5]] {
+impl<T> Readings<T> {
+    fn each(mut of: impl FnMut(Reading) -> T) -> Self {
+        Self {
+            amount: of(Reading::Amount),
+            concentration: of(Reading::Concentration),
+        }
+    }
+
+    pub fn of(&self, reading: Reading) -> &T {
         match reading {
             Reading::Amount => &self.amount,
             Reading::Concentration => &self.concentration,
         }
     }
 }
+
+/// One substance's bands: per grid time, the quantiles of the ensemble.
+pub type Bands = Readings<Vec<[f32; 5]>>;
+
+/// One substance's budgets: per grid time, what its spread is made of where
+/// the Twins differ.
+pub type Budgets = Readings<Vec<Option<Budget>>>;
 
 /// What the ensemble says about one case.
 pub struct Outlook {
@@ -56,9 +70,8 @@ pub struct Outlook {
     /// Per substance, in ledger order.
     pub bands: Vec<Bands>,
     pub twins: usize,
-    /// Per substance, the budget of its amount at each grid time; absent
-    /// until the last stage.
-    pub budget: Option<Vec<Vec<Budget>>>,
+    /// Per substance, in ledger order; absent until the last stage.
+    pub budget: Option<Vec<Budgets>>,
 }
 
 pub struct Oracle {
@@ -69,10 +82,7 @@ pub struct Oracle {
 
 fn bands(model: &Model, raw: &Raw) -> Vec<Bands> {
     (0..model.substances())
-        .map(|substance| Bands {
-            amount: raw.bands(Reading::Amount, substance),
-            concentration: raw.bands(Reading::Concentration, substance),
-        })
+        .map(|substance| Readings::each(|reading| raw.bands(reading, substance)))
         .collect()
 }
 
@@ -87,7 +97,7 @@ fn serve(
 ) {
     let mut pending = demands.recv().ok();
     while let Some(demand) = pending.take() {
-        let publish = |twins: usize, raw: &Raw, budget: Option<Vec<Vec<Budget>>>| {
+        let publish = |twins: usize, raw: &Raw, budget: Option<Vec<Budgets>>| {
             let sent = outlooks.send(Outlook {
                 serial: demand.serial,
                 grid: demand.case.grid.clone(),
@@ -118,7 +128,9 @@ fn serve(
                 let base = run(APPORTIONED, Streams::BASE);
                 let others = companions().map(|streams| run(APPORTIONED, streams));
                 let shares = (0..model.substances())
-                    .map(|substance| budget(&base, &others, Reading::Amount, substance))
+                    .map(|substance| {
+                        Readings::each(|reading| budget(&base, &others, reading, substance))
+                    })
                     .collect();
                 if !publish(REFINED, &refined, Some(shares)) {
                     return;

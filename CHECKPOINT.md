@@ -5,7 +5,7 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 ## Mandate (owner, 2026-11-22)
 
 - New in-tree product chamber of the Brass line. Maximum-power-user pharmacokinetic calculator.
-- V0 scope: caffeine and its causally downstream modellables; adults; no pregnancy, no paediatrics, but the skeleton must admit both later.
+- V0 remit: caffeine and its causally downstream modellables; adults; no pregnancy, no paediatrics, but the skeleton must admit both later.
 - Laws: closure (model the metabolic network, never one substance), exhaustiveness (every Factor adjudicated in a cited ledger), Bayesian bedrock (variability and uncertainty separate, attributable), provenance (every number traces to a ledger entry).
 - LLM research at authoring time only; shipped app deterministic and offline.
 - UI hews to the design language. New primitives are flagged to the owner first.
@@ -25,6 +25,11 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 - Saliva: half-lives are fitted, clearances and volumes are context.
 - PK-DB is an index to sources, never independent evidence.
 - Phosphor: decided by the owner. Brass takes only the coupling, after V0: inside a declared rectangle water stops refracting and its disturbance tears lines and adds noise. All style stays in the Scope's own painter. Note `phosphor-water-optics` against Brass Poolrooms.
+- Instrument nouns: decided by the owner. Scope, Trace and Reticle stay, local to Druggie. What the model leaves out is its remit.
+- Phosphors: decided by the owner. They stay local, and every pair keeps 0.13 in Oklab under Machado's simulated protanopia and deuteranopia; theobromine's pink moved to hold that.
+- Budget bar: decided by the owner. It stays in the Reticle, in one hue at four lightnesses, every share named with its percentage, for the reading shown.
+- Time of day: decided by the owner. V0 ships the two number inputs; a time spool is built in Brass right after V0. Note `time-spool` against Brass Poolrooms.
+- The forge's run is a quench: decided by the owner, since Strike is Brass's noun.
 
 ## State
 
@@ -37,7 +42,7 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 
 - No acceptance crate and no Foundry proofs beyond source; `foundry.toml` claims only what exists.
 - Not registered in the outward portfolio; no remote.
-- New primitives awaiting the owner: Scope/Trace/Reticle, the phosphor palette, a time-of-day entry (two number inputs today), the budget bar.
-- Evidence still to weigh: quinolones, alcohol, pregnancy (out of scope, anticipated), mexiletine, hormone replacement, the 114 catalogued candidates; one withheld study to check the fit.
+- V0 is not declared done. The owner's word releases the Brass work: the phosphor coupling and the time spool, after which the intake editor takes the spool.
+- Evidence still to weigh: quinolones, alcohol, pregnancy (outside the remit, anticipated), mexiletine, hormone replacement, the 114 catalogued candidates; one withheld study to check the fit.
 - The ledger cannot yet weigh partial clearances (Jeppesen 1996) or a survey coefficient with its interval.
 - From memo 02: weigh survey coefficients as predicted contrasts; a replicate likelihood for within-person drift (Broughton's placebo visits); drift per day and product per batch at run time; reproduce each source's estimator on its own sampling grid; withhold complete cohorts and test coverage; check the frozen leans against subject-level integration.

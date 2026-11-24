@@ -309,8 +309,9 @@ impl Raw {
     }
 }
 
-/// The share of a reading's variance each layer of uncertainty owns.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// The share of a reading's variance each layer of uncertainty owns; the
+/// four sum to one.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Budget {
     /// What the studies leave undetermined about people in general.
     pub evidence: f32,
@@ -344,7 +345,8 @@ pub const fn companions() -> [Streams; 3] {
     ]
 }
 
-/// Per grid time, the budget of one substance's reading. `base` and the
+/// Per grid time, the budget of one substance's reading, or none where the
+/// Twins agree and leave no variance to share out. `base` and the
 /// `companions` share posterior draws Twin for Twin and were run under
 /// [`Streams::BASE`] and [`companions`]; the covariance between the base and
 /// a companion is the variance owned by the layers they share.
@@ -357,7 +359,7 @@ pub fn budget(
     companions: &[Raw; 3],
     reading: Reading,
     substance: usize,
-) -> Vec<Budget> {
+) -> Vec<Option<Budget>> {
     assert!(
         companions
             .iter()
@@ -400,19 +402,15 @@ pub fn budget(
                     clippy::cast_possible_truncation,
                     reason = "a share lies within the unit interval"
                 )]
-                let share = if total > 0.0 {
-                    ((upper - lower) / total) as f32
-                } else {
-                    0.0
-                };
+                let share = ((upper - lower) / total) as f32;
                 share
             };
-            Budget {
+            (total > 0.0).then(|| Budget {
                 evidence: share(rungs[0], 0.0),
                 person: share(rungs[1], rungs[0]),
                 product: share(rungs[2], rungs[1]),
                 occasion: share(rungs[3], rungs[2]),
-            }
+            })
         })
         .collect()
 }
