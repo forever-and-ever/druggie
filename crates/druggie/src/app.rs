@@ -503,12 +503,7 @@ impl Druggie {
             datum(
                 ui,
                 &entry.name.to_uppercase(),
-                format!(
-                    "{}  [{} to {}]",
-                    scope::written(band[2], self.reading),
-                    scope::written(band[0], self.reading),
-                    scope::written(band[4], self.reading)
-                ),
+                scope::written(band, self.reading),
                 scope::phosphor(substance),
             );
         }

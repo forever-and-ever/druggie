@@ -113,13 +113,27 @@ fn glass(painter: &egui::Painter, tube: Rect, pixels_per_point: f32, picture: u6
     painter.add(Shape::mesh(mesh));
 }
 
-/// A reading written the way the Scope labels it.
-pub fn written(value: f32, reading: Reading) -> String {
+/// The unit a reading is written in.
+const fn unit(reading: Reading) -> &'static str {
     match reading {
-        Reading::Amount if value >= 10.0 => format!("{value:.0} mg"),
-        Reading::Amount => format!("{value:.1} mg"),
-        Reading::Concentration => format!("{value:.2} mg/L"),
+        Reading::Amount => "mg",
+        Reading::Concentration => "mg/L",
     }
+}
+
+/// A value to the decimal places its reading is read to: one more below ten.
+fn figure(value: f32, reading: Reading) -> String {
+    let places = match reading {
+        Reading::Amount => 0,
+        Reading::Concentration => 1,
+    } + usize::from(value < 10.0);
+    format!("{value:.places$}")
+}
+
+/// A band in words: its median with the unit, then its outer bounds.
+pub fn written(band: [f32; 5], reading: Reading) -> String {
+    let [low, _, median, _, high] = band.map(|value| figure(value, reading));
+    format!("{median} {}  [{low} to {high}]", unit(reading))
 }
 
 pub struct Scope<'a> {
@@ -300,10 +314,7 @@ impl Scope<'_> {
         painter.text(
             pos2(plot.left() - 8.0, plot.top() - 12.0),
             Align2::RIGHT_CENTER,
-            match self.reading {
-                Reading::Amount => "mg",
-                Reading::Concentration => "mg/L",
-            },
+            unit(self.reading),
             font.clone(),
             LEGEND,
         );
@@ -450,11 +461,9 @@ impl Scope<'_> {
             painter.circle_filled(pos2(x, frame.y(band[2])), 3.5, phosphor(substance));
             lines.push((
                 format!(
-                    "{} {}  [{} to {}]",
+                    "{} {}",
                     self.traces[substance].0,
-                    written(band[2], self.reading),
-                    written(band[0], self.reading),
-                    written(band[4], self.reading),
+                    written(band, self.reading)
                 ),
                 phosphor(substance),
             ));
