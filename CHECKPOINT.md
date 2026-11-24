@@ -30,12 +30,13 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 - Budget bar: decided by the owner. It stays in the Reticle, in one hue at four lightnesses, every share named with its percentage, for the reading shown.
 - Time of day: decided by the owner. V0 ships the two number inputs; a time spool is built in Brass right after V0. Note `time-spool` against Brass Poolrooms.
 - The forge's run is a quench: decided by the owner, since Strike is Brass's noun.
+- NOW reads every Substance, shown or not; the ticks under TRACES govern the Scope alone, so that ticking one moves no control.
 
 ## State
 
 - Engine, forge, ledger (13 fitted studies, 8 Factors, 9 Vehicles, 21 assumptions), posterior, application: built and gated.
 - Consultant memo 02 (`.consult/memo-02.md`) audited the likelihood. Taken: subjects per statistic, medians, bare means, the bluntness of moment conversion, visit-level sharing of drift and haste, shared degrees of freedom for tied dispersions, sceptical priors where a trial is fitted, coffee habit unmodelled, two sampling spans corrected at the source. Declared and deferred: the rest of its list, under Open.
-- Verified by eye in a hermetic X session (`scripts/playtest`): Scope and Ledger render; no pointer or keyboard story is automated.
+- Verified by eye in a hermetic X session (`scripts/playtest`): Scope, Reticle and Ledger render, in both readings and with all four Traces; plates, ticks and spools answer the pointer. No story is automated.
 - Corpus: 132 works catalogued under `references/`, 18 cited, 114 candidates not yet weighed.
 
 ## Open
@@ -43,6 +44,8 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 - No acceptance crate and no Foundry proofs beyond source; `foundry.toml` claims only what exists.
 - Not registered in the outward portfolio; no remote.
 - V0 is not declared done. The owner's word releases the Brass work: the phosphor coupling and the time spool, after which the intake editor takes the spool.
+- A wheel scroll over the Inspector can turn a spool that slides under the pointer, and so change a held Factor. It is Brass's wheel law: note `wheel-claims-mechanism-under-resting-pointer` there.
+- An abandoned course is unhandled at run time: note `abandoned-course-at-run-time`. The rows under NOW are unchecked at Large and Extra Large type.
 - Evidence still to weigh: quinolones, alcohol, pregnancy (outside the remit, anticipated), mexiletine, hormone replacement, the 114 catalogued candidates; one withheld study to check the fit.
 - The ledger cannot yet weigh partial clearances (Jeppesen 1996) or a survey coefficient with its interval.
 - From memo 02: weigh survey coefficients as predicted contrasts; a replicate likelihood for within-person drift (Broughton's placebo visits); drift per day and product per batch at run time; reproduce each source's estimator on its own sampling grid; withhold complete cohorts and test coverage; check the frozen leans against subject-level integration.
