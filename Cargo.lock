@@ -677,7 +677,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "druggie"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "brass_poolrooms",
@@ -692,11 +692,11 @@ dependencies = [
 
 [[package]]
 name = "druggie-contract"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "druggie-engine"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "proptest",
  "rayon",
@@ -707,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "druggie-forge"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "druggie-engine",
  "nuts-rs",
