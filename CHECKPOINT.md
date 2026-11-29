@@ -42,7 +42,8 @@ Working ledger for the V0 build. Delete once V0 ships and its content lives in `
 ## Open
 
 - No acceptance crate and no Foundry proofs beyond source; `foundry.toml` claims only what exists.
-- Not registered in the outward portfolio; no remote.
+- Published 0.1.0: crates.io `druggie`, `druggie-engine` and `druggie-contract`; GitHub `forever-and-ever/druggie`. The forge stays unpublished. No projects page: the owner keeps Druggie out of the outward portfolio while he plays with it.
+- The v0.1.0 tag's hosted run failed and carries no GitHub release: `check.py` asked for uv, which the runner lacks; it now runs on python3. The next release carries the verdict.
 - V0 is not declared done. The owner's word releases the Brass work: the phosphor coupling and the time spool, after which the intake editor takes the spool.
 - A wheel scroll over the Inspector can turn a spool that slides under the pointer, and so change a held Factor. It is Brass's wheel law: note `wheel-claims-mechanism-under-resting-pointer` there.
 - An abandoned course is unhandled at run time: note `abandoned-course-at-run-time`. The rows under NOW are unchecked at Large and Extra Large type.
