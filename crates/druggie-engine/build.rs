@@ -1,6 +1,7 @@
 //! Embeds the ledger and the posterior forged from it. Every TOML leaf under
 //! `ledger/` becomes one row of a generated table, so a new study file needs
-//! no source edit.
+//! no source edit. Both live inside this crate, since a published package
+//! carries nothing from outside its own directory.
 
 use std::{
     env,
@@ -12,7 +13,7 @@ use std::{
 
 fn main() -> Result<(), Box<dyn Error>> {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?)
-        .join("../../ledger")
+        .join("ledger")
         .canonicalize()?;
     println!("cargo::rerun-if-changed={}", root.display());
     let mut leaves = Vec::new();

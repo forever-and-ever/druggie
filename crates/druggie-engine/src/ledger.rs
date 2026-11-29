@@ -1,7 +1,7 @@
 //! The evidence ledger: the cited record of what the model is, what moves it,
 //! what carries substances into a body, and what the literature printed.
 //!
-//! The ledger is authored as TOML under the repository's `ledger/` directory
+//! The ledger is authored as TOML under this crate's `ledger/` directory
 //! and embedded whole. Nothing here estimates anything: priors and printed
 //! statistics are read, cross-checked and handed on.
 

@@ -7,7 +7,10 @@ rust-version.workspace = true
 version.workspace = true
 autobins = false
 description = "Bayesian calculator of caffeine and its metabolites remaining in the body"
-publish = false
+readme.workspace = true
+repository.workspace = true
+keywords = ["caffeine", "pharmacokinetics", "pharmacology", "bayesian", "egui"]
+categories = ["science", "simulation", "gui"]
 
 [[bin]]
 name = "druggie"

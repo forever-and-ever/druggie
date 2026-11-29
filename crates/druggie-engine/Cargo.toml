@@ -4,7 +4,11 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 version.workspace = true
-publish = false
+description = "Druggie's pharmacokinetic model, its audited evidence ledger and the posterior sealed to it"
+readme.workspace = true
+repository.workspace = true
+keywords = ["pharmacokinetics", "pharmacology", "caffeine", "bayesian", "ode"]
+categories = ["science", "simulation", "mathematics"]
 
 [dependencies]
 rayon.workspace = true

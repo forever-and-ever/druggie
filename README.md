@@ -27,7 +27,7 @@ adults. It is not medical advice and it does not tell anyone what to take.
 ## How it knows
 
 Nothing is fitted on your machine. `druggie-forge` reads the audited ledger
-under `ledger/`, simulates each study's protocol, weighs the printed
+under `crates/druggie-engine/ledger/`, simulates each study's protocol, weighs the printed
 statistics in one joint Bayesian model, and samples the posterior with NUTS.
 The draws are sealed to the ledger's hash and embedded in the application,
 which runs them forward deterministically. `docs/model.md` has the
@@ -41,6 +41,12 @@ not yet a tested coverage. The Ledger lists every assumption with what is at
 stake where it fails; `docs/model.md` lists the known tensions in the
 inference.
 
+## Installing
+
+    cargo install druggie --locked
+
+It is proved only on Linux.
+
 ## Building
 
     cargo run --release -p druggie
@@ -53,8 +59,8 @@ Factors or studies the posterior must be quenched again:
 ## Layout
 
 - `crates/druggie-engine`: scalars, kinetics, ledger, model, posterior,
-  ensemble. No I/O beyond the embedded ledger.
+  ensemble, with the evidence in `ledger/` and what was concluded from it in
+  `posterior/`. No I/O beyond what it embeds.
 - `crates/druggie-forge`: the offline synthesis.
 - `crates/druggie`: the application, on Brass Poolrooms and Eternalist Apps.
 - `crates/druggie-contract`: the product's identity.
-- `ledger/`, `posterior/`: the evidence and what was concluded from it.

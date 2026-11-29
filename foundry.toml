@@ -10,7 +10,7 @@ profile = "platform-bound"
 release-tested = ["linux-x86_64"]
 
 [delivery]
-linux = "github-archive"
+linux = "cargo"
 
 [[exclusions]]
 coordinate = "macos-aarch64"

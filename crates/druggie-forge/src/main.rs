@@ -178,7 +178,7 @@ fn quench(
         .flatten()
         .flat_map(|draw| draw[..coordinates].iter().map(|value| *value as f32))
         .collect();
-    let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../posterior");
+    let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../druggie-engine/posterior");
     fs::create_dir_all(&home)?;
     fs::write(
         home.join("posterior.bin"),

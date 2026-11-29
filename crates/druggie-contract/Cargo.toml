@@ -4,7 +4,11 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 version.workspace = true
-publish = false
+description = "Druggie's product identity and native UI contract, independent of any tester"
+readme.workspace = true
+repository.workspace = true
+keywords = ["druggie", "egui"]
+categories = ["gui"]
 
 [lints]
 workspace = true

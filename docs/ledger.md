@@ -1,6 +1,6 @@
 # Keeping the ledger
 
-The ledger under `ledger/` is the whole of what Druggie knows. It is embedded
+The ledger under `crates/druggie-engine/ledger/` is the whole of what Druggie knows. It is embedded
 at build time and audited at load; a ledger that fails its audit does not
 compile into a running program. `docs/model.md` says what the forge does with
 it.
@@ -76,7 +76,7 @@ sex or age, in which case nobody chooses it.
 2. `cargo run --release -p druggie-forge -- probe` lists every plan and checks
    the gradient against finite differences.
 3. `cargo run --release -p druggie-forge -- quench` forges
-   `posterior/posterior.bin` and `posterior/report.txt`. Read the report: split
+   `crates/druggie-engine/posterior/posterior.bin` and `crates/druggie-engine/posterior/report.txt`. Read the report: split
    R-hat near 1, no coordinate short of effective samples, few divergences,
    and no term standing far from its prediction without a reason you can name.
 4. Commit the ledger and the posterior together.

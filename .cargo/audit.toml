@@ -1,0 +1,11 @@
+[advisories]
+ignore = [
+  # ttf-parser 0.25 arrives only through Brass's glyph-audit feature, a dev
+  # dependency for the typeface gate; it never ships in a product binary.
+  # RUSTSEC-2026-0192 is maintenance status, not a vulnerability.
+  "RUSTSEC-2026-0192",
+  # paste arrives only through nuts-rs (faer, gemm) in druggie-forge, the
+  # offline sampler, which is never published and never ships in the
+  # application. RUSTSEC-2024-0436 is maintenance status, not a vulnerability.
+  "RUSTSEC-2024-0436",
+]

@@ -2,7 +2,7 @@
 
 What Druggie computes, how the forge learns it, and where each simplification
 bites. The ledger's own words for each assumption are in
-`ledger/assumptions.toml`; this document gives the mathematics they rest on.
+`crates/druggie-engine/ledger/assumptions.toml`; this document gives the mathematics they rest on.
 
 ## Kinetics
 
@@ -129,11 +129,11 @@ Findings marked `holdout` are predicted and reported but not weighed;
 matrix): a two-chain pilot from the prior's centre, a re-linearisation at the
 pilot's mean, then the final chains. Gradients are forward-mode, each study
 differentiating only along the coordinates that move it. The account in
-`posterior/report.txt` gives split R-hat and effective sample size for every
+`crates/druggie-engine/posterior/report.txt` gives split R-hat and effective sample size for every
 coordinate, divergences, abandoned courses, every quantity's posterior, and
 each term's standardised miss.
 
-`posterior/posterior.bin` holds the draws at single precision under the
+`crates/druggie-engine/posterior/posterior.bin` holds the draws at single precision under the
 ledger's seal, a SHA-256 over `structure.toml`, `factors.toml` and every
 study. It is embedded at build time; the engine refuses a posterior whose seal
 is not the embedded ledger's, and the gate fails until the forge quenches a
