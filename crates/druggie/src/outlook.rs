@@ -4,8 +4,6 @@
 //! budget of the refinement's variance. A newer demand supersedes whatever
 //! stages of an older one have not begun.
 
-use crate::casebook::Window;
-
 use std::{
     sync::{
         Arc,
@@ -25,6 +23,8 @@ use eternalist_apps::{
     responsiveness::{SupersedingReceiver, SupersedingSender, superseding_channel},
 };
 
+use crate::casebook::Window;
+
 const PREVIEW: usize = 512;
 const REFINED: usize = 4096;
 const APPORTIONED: usize = 1024;
@@ -32,6 +32,7 @@ const APPORTIONED: usize = 1024;
 pub struct Demand {
     /// Which state of the Casebook this asks about.
     pub serial: u64,
+    /// The span of time the case's grid covers.
     pub window: Window,
     pub case: Case,
 }
@@ -68,6 +69,7 @@ pub type Budgets = Readings<Vec<Option<Budget>>>;
 /// What the ensemble says about one case.
 pub struct Outlook {
     pub serial: u64,
+    /// The span of time the grid covers, with the anchor its hours are told from.
     pub window: Window,
     /// The hours the bands are read at.
     pub grid: Vec<f64>,

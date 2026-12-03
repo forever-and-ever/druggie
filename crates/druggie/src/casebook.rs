@@ -18,8 +18,12 @@ use serde::{Deserialize, Serialize};
 /// Hours before the Scope's left edge from which intakes still count: long
 /// enough for a blocked enzyme's half-life of days.
 const MEMORY_H: f64 = 480.0;
-/// Hours between readings of the Twins.
+/// The most hours between readings of the Twins.
 const STEP_H: f64 = 1.0 / 12.0;
+/// The fewest steps a window's grid is divided into, however narrow.
+const LEAST_SEGMENTS: f64 = 180.0;
+/// The fewest steps that must fall across what the Scope shows.
+const LEAST_VISIBLE: f64 = 80.0;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -97,10 +101,12 @@ impl Window {
         instant.duration_since(self.anchor).as_secs_f64() / 3600.0
     }
 
+    /// Hours from the anchor to the right edge.
     pub fn right_h(self) -> f64 {
         self.left_h + self.span_h
     }
 
+    /// The same span of time, told from another anchor.
     pub fn rebased(self, anchor: Timestamp) -> Self {
         Self {
             anchor,
@@ -109,12 +115,14 @@ impl Window {
         }
     }
 
+    /// The instant `hour` hours from the anchor.
     pub fn instant(self, hour: f64) -> Option<Timestamp> {
         self.anchor
             .checked_add(jiff::SignedDuration::from_secs_f64(hour * 3600.0))
             .ok()
     }
 
+    /// Hours of `other` that this window covers.
     pub fn overlap(self, other: Self) -> f64 {
         let on_clock = other.rebased(self.anchor);
         let overlap = self.right_h().min(on_clock.right_h()) - self.left_h.max(on_clock.left_h);
@@ -125,21 +133,25 @@ impl Window {
         }
     }
 
+    /// Steps the grid divides the window into: none longer than [`STEP_H`],
+    /// and enough to draw a narrow window smoothly.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "the Scope limits simulation windows to 192 hours"
     )]
     fn segments(self) -> u32 {
-        (self.span_h / STEP_H).ceil().max(180.0) as u32
+        (self.span_h / STEP_H).ceil().max(LEAST_SEGMENTS) as u32
     }
 
+    /// Whether a grid over this window covers `visible` and is fine enough to
+    /// draw it.
     pub fn resolves(self, visible: Self) -> bool {
         let visible = visible.rebased(self.anchor);
         let step = self.span_h / f64::from(self.segments());
         self.left_h <= visible.left_h + 1e-8
             && self.right_h() >= visible.right_h() - 1e-8
-            && step <= (visible.span_h / 80.0).min(STEP_H) + 1e-8
+            && step <= (visible.span_h / LEAST_VISIBLE).min(STEP_H) + 1e-8
     }
 }
 

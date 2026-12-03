@@ -41,6 +41,7 @@ const CASEBOOK_SETTLE: Duration = Duration::from_millis(800);
 /// Hours the window's anchor may trail the present before the Twins are run
 /// again.
 const DRIFT_H: f64 = 0.25;
+/// The least interval between demands for a displaced view.
 const DISPLACED_REFRESH: Duration = Duration::from_millis(120);
 /// Intakes the inspector lists, newest first.
 const LISTED: usize = 24;
@@ -109,11 +110,16 @@ pub struct Druggie {
     outlook: Option<Outlook>,
     /// The Casebook version shared by the home and displaced demands.
     serial: u64,
+    /// The Settings window about the present, as last asked about.
     home: Window,
     viewport: scope::Viewport,
+    /// Answers for a displaced view, so that the home Outlook keeps reading
+    /// the present.
     displaced_oracle: Oracle,
     displaced_outlook: Option<Outlook>,
+    /// The window last asked of the displaced oracle.
     displaced_demand: Option<Window>,
+    /// When the displaced oracle may next be asked.
     displaced_refresh: Instant,
     zone: TimeZone,
     /// Names in the Casebook the Ledger does not hold.
@@ -233,6 +239,7 @@ impl Druggie {
         Ok(app)
     }
 
+    /// The Settings window about `now`: where the Scope rests.
     fn home_window(configuration: &Configuration, now: Timestamp) -> Window {
         Window {
             anchor: now,
@@ -241,6 +248,7 @@ impl Druggie {
         }
     }
 
+    /// How far the Scope may be steered at `now`.
     fn scope_limits(&self, now: Timestamp) -> scope::Limits {
         scope::Limits::new(
             self.home,
@@ -262,6 +270,8 @@ impl Druggie {
         });
     }
 
+    /// Ask about a displaced view, unless an Outlook in hand or on its way
+    /// already resolves it.
     fn ask_displaced(&mut self, ctx: &egui::Context) {
         let Some(visible) = self.viewport.displaced() else {
             return;
@@ -379,21 +389,6 @@ impl Druggie {
                 };
             }
             CommandDispatch::Invoke(Edict::BackToNow) => self.viewport.home(),
-            CommandDispatch::Invoke(
-                edict @ (Edict::ZoomIn | Edict::ZoomOut | Edict::PanBack | Edict::PanAhead),
-            ) => {
-                if self.casebook.intake.is_empty() {
-                    return;
-                }
-                let limits = self.scope_limits(Timestamp::now());
-                match edict {
-                    Edict::ZoomIn => self.viewport.zoom(self.home, limits, 1.5, 0.5),
-                    Edict::ZoomOut => self.viewport.zoom(self.home, limits, 1.0 / 1.5, 0.5),
-                    Edict::PanBack => self.viewport.pan(self.home, limits, -0.2),
-                    Edict::PanAhead => self.viewport.pan(self.home, limits, 0.2),
-                    _ => unreachable!(),
-                }
-            }
             CommandDispatch::Refused { reason, .. } => {
                 self.fault = Some(format!("UNAVAILABLE: {reason}"));
             }

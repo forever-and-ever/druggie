@@ -2,15 +2,17 @@
 //! instrument. Each substance is a Trace, its median bright and its spread a
 //! band; the Reticle reads every Trace at the moment under the pointer.
 
-use crate::casebook::Entry;
+use std::ops::Range;
+
 use brass_poolrooms::chrome;
 use druggie_engine::ensemble::{Budget, Reading};
 use egui::{Align2, Color32, FontFamily, Mesh, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
-use jiff::Timestamp;
-use jiff::tz::TimeZone;
-use std::ops::Range;
+use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{casebook::Window, outlook::Outlook};
+use crate::{
+    casebook::{Entry, Window},
+    outlook::Outlook,
+};
 
 /// The phosphors, one per substance in ledger order. Every pair stays apart
 /// to an eye without red cones or without green: no closer than 0.13 in
@@ -139,19 +141,27 @@ pub fn written(band: [f32; 5], reading: Reading) -> String {
     format!("{median} {}  [{low} to {high}]", unit(reading))
 }
 
+/// The narrowest span the Scope shows, in hours.
 const MIN_SPAN_H: f64 = 1.0;
+/// The widest: the most the Settings can ask for.
 const MAX_SPAN_H: f64 = *crate::configuration::BACK.end() + *crate::configuration::AHEAD.end();
+/// Zoom per point of wheel travel, as a natural logarithm.
 const WHEEL_RATE: f64 = 0.005;
+/// Hours before the earliest intake that the Scope may be steered to.
+const LEAD_H: f64 = 24.0;
 
+/// Where the Scope is pointed: at home, following the present, or displaced
+/// to a window that holds its place in time.
 #[derive(Clone, Copy, Default)]
 pub struct Viewport(Option<Window>);
 
+/// The span of time the Scope may be steered within.
 #[derive(Clone, Copy)]
 pub struct Limits(Window);
 
 impl Limits {
     pub fn new(home: Window, now: Timestamp, earliest: Option<Timestamp>) -> Self {
-        let left_h = earliest.map_or(home.left_h, |at| home.left_h.min(home.hours(at) - 24.0));
+        let left_h = earliest.map_or(home.left_h, |at| home.left_h.min(home.hours(at) - LEAD_H));
         let right_h = home.hours(now) + *crate::configuration::AHEAD.end();
         Self(Window {
             left_h,
@@ -185,7 +195,9 @@ impl Viewport {
         self.0 = None;
     }
 
-    pub fn zoom(&mut self, home: Window, limits: Limits, factor: f64, pivot: f64) {
+    /// Narrow the span by `factor`, holding the instant `pivot` of the way
+    /// across it in place.
+    fn zoom(&mut self, home: Window, limits: Limits, factor: f64, pivot: f64) {
         if factor.is_finite() && factor > 0.0 && (factor - 1.0).abs() > f64::EPSILON {
             let before = self.window(home);
             let span_h =
@@ -202,7 +214,8 @@ impl Viewport {
         }
     }
 
-    pub fn pan(&mut self, home: Window, limits: Limits, fraction: f64) {
+    /// Move later by `fraction` of the span.
+    fn pan(&mut self, home: Window, limits: Limits, fraction: f64) {
         if fraction.is_finite() && fraction != 0.0 {
             let before = self.window(home);
             self.steer(
@@ -224,6 +237,8 @@ impl Viewport {
     }
 }
 
+/// The window simulated for a displaced view: the view with a margin either
+/// side, so that small moves need no new run.
 pub fn coverage(window: Window) -> Window {
     let span_h = (2.0 * window.span_h).min(MAX_SPAN_H);
     Window {
