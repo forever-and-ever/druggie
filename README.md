@@ -14,6 +14,8 @@ adults. It is not medical advice and it does not tell anyone what to take.
 - Logs intakes by Vehicle (brewed coffee, espresso, tea, cola, energy drink,
   or a Substance by the milligram) and draws, on the Scope, what remains over
   the hours before and after now.
+- Zooms the Scope in time under the wheel or a pinch and moves it by drag;
+  BACK TO NOW returns it to the present.
 - Shows amount in the body (mg) or plasma concentration (mg/L), as a median
   with 50 % and 90 % bands across simulated Twins.
 - Takes the subject's sex, age and weight, and dated Factors: smoking, the
