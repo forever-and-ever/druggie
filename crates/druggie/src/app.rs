@@ -41,6 +41,7 @@ const CASEBOOK_SETTLE: Duration = Duration::from_millis(800);
 /// Hours the window's anchor may trail the present before the Twins are run
 /// again.
 const DRIFT_H: f64 = 0.25;
+const DISPLACED_REFRESH: Duration = Duration::from_millis(120);
 /// Intakes the inspector lists, newest first.
 const LISTED: usize = 24;
 
@@ -106,9 +107,14 @@ pub struct Druggie {
     scribe: SettledScribe<Casebook>,
     oracle: Oracle,
     outlook: Option<Outlook>,
-    /// The state of the Casebook last asked about.
+    /// The Casebook version shared by the home and displaced demands.
     serial: u64,
-    window: Window,
+    home: Window,
+    viewport: scope::Viewport,
+    displaced_oracle: Oracle,
+    displaced_outlook: Option<Outlook>,
+    displaced_demand: Option<Window>,
+    displaced_refresh: Instant,
     zone: TimeZone,
     /// Names in the Casebook the Ledger does not hold.
     strays: Vec<String>,
@@ -185,7 +191,9 @@ impl Druggie {
             move |casebook: Casebook| casebook.inscribe(&path),
         )?;
         let model = Arc::new(model);
-        let oracle = Oracle::raise(ctx, Arc::clone(&model), Arc::new(posterior))?;
+        let posterior = Arc::new(posterior);
+        let oracle = Oracle::raise(ctx, Arc::clone(&model), Arc::clone(&posterior))?;
+        let displaced_oracle = Oracle::raise(ctx, Arc::clone(&model), posterior)?;
         let wetness = if configuration.live().living_water {
             Wetness::Wet
         } else {
@@ -204,11 +212,12 @@ impl Druggie {
             oracle,
             outlook: None,
             serial: 0,
-            window: Window {
-                anchor: now,
-                back_h: configuration.live().hours_back,
-                ahead_h: configuration.live().hours_ahead,
-            },
+            home: Self::home_window(configuration.live(), now),
+            viewport: scope::Viewport::default(),
+            displaced_oracle,
+            displaced_outlook: None,
+            displaced_demand: None,
+            displaced_refresh: Instant::now(),
             zone,
             strays: Vec::new(),
             fault: None,
@@ -224,19 +233,58 @@ impl Druggie {
         Ok(app)
     }
 
-    /// Anchor the window at the present and ask the oracle about the
-    /// Casebook as it stands.
+    fn home_window(configuration: &Configuration, now: Timestamp) -> Window {
+        Window {
+            anchor: now,
+            left_h: -configuration.hours_back,
+            span_h: configuration.hours_back + configuration.hours_ahead,
+        }
+    }
+
+    fn scope_limits(&self, now: Timestamp) -> scope::Limits {
+        scope::Limits::new(
+            self.home,
+            now,
+            self.casebook.intake.iter().map(|entry| entry.at).min(),
+        )
+    }
+
+    /// The home Outlook also supplies the inspector's present reading,
+    /// independent of where the Scope is pointed.
     fn ask(&mut self) {
-        self.window = Window {
-            anchor: Timestamp::now(),
-            back_h: self.configuration.live().hours_back,
-            ahead_h: self.configuration.live().hours_ahead,
-        };
-        let (case, strays) = self.casebook.case(&self.ledger, self.window, &self.zone);
+        self.home = Self::home_window(self.configuration.live(), Timestamp::now());
+        let (case, strays) = self.casebook.case(&self.ledger, self.home, &self.zone);
         self.strays = strays;
-        self.serial += 1;
         self.oracle.ask(Demand {
             serial: self.serial,
+            window: self.home,
+            case,
+        });
+    }
+
+    fn ask_displaced(&mut self, ctx: &egui::Context) {
+        let Some(visible) = self.viewport.displaced() else {
+            return;
+        };
+        if self.home.resolves(visible)
+            || self
+                .displaced_demand
+                .is_some_and(|window| window.resolves(visible))
+        {
+            return;
+        }
+        let now = Instant::now();
+        if now < self.displaced_refresh {
+            ctx.request_repaint_after(self.displaced_refresh - now);
+            return;
+        }
+        let window = scope::coverage(visible).rebased(Timestamp::now());
+        let (case, _) = self.casebook.case(&self.ledger, window, &self.zone);
+        self.displaced_demand = Some(window);
+        self.displaced_refresh = now + DISPLACED_REFRESH;
+        self.displaced_oracle.ask(Demand {
+            serial: self.serial,
+            window,
             case,
         });
     }
@@ -277,6 +325,9 @@ impl Druggie {
         if let Some(outlook) = self.oracle.take() {
             self.outlook = Some(outlook);
         }
+        if let Some(outlook) = self.displaced_oracle.take() {
+            self.displaced_outlook = Some(outlook);
+        }
         if let Some(ScribeOutcome::Fault { message, .. }) = self.scribe.take_outcome() {
             self.fault = Some(format!("THE RECORD WAS NOT SAVED: {message}"));
         }
@@ -298,10 +349,16 @@ impl Druggie {
         self.paint(ui);
         if self.casebook != before {
             self.scribe.mark();
+            self.serial += 1;
+            self.displaced_demand = None;
+            if self.casebook.intake.is_empty() {
+                self.viewport.home();
+            }
             self.ask();
-        } else if self.window.hours(Timestamp::now()) > DRIFT_H {
+        } else if self.home.hours(Timestamp::now()) > DRIFT_H {
             self.ask();
         }
+        self.ask_displaced(&ctx);
         self.command_guide(&ctx);
         self.show_settings(&ctx);
         // The present moves; a watched Scope follows it a minute at a time.
@@ -320,6 +377,22 @@ impl Druggie {
                     Reading::Amount => Reading::Concentration,
                     Reading::Concentration => Reading::Amount,
                 };
+            }
+            CommandDispatch::Invoke(Edict::BackToNow) => self.viewport.home(),
+            CommandDispatch::Invoke(
+                edict @ (Edict::ZoomIn | Edict::ZoomOut | Edict::PanBack | Edict::PanAhead),
+            ) => {
+                if self.casebook.intake.is_empty() {
+                    return;
+                }
+                let limits = self.scope_limits(Timestamp::now());
+                match edict {
+                    Edict::ZoomIn => self.viewport.zoom(self.home, limits, 1.5, 0.5),
+                    Edict::ZoomOut => self.viewport.zoom(self.home, limits, 1.0 / 1.5, 0.5),
+                    Edict::PanBack => self.viewport.pan(self.home, limits, -0.2),
+                    Edict::PanAhead => self.viewport.pan(self.home, limits, 0.2),
+                    _ => unreachable!(),
+                }
             }
             CommandDispatch::Refused { reason, .. } => {
                 self.fault = Some(format!("UNAVAILABLE: {reason}"));
@@ -362,7 +435,7 @@ impl Druggie {
         } else {
             Wetness::Dry
         });
-        if (live.hours_back, live.hours_ahead) != (self.window.back_h, self.window.ahead_h) {
+        if Self::home_window(live, self.home.anchor) != self.home {
             self.ask();
         }
     }
@@ -399,26 +472,22 @@ impl Druggie {
                     .zip(&self.shown)
                     .map(|(substance, shown)| (substance.abbreviation.as_str(), *shown))
                     .collect();
-                let intakes: Vec<f64> = self
-                    .casebook
-                    .intake
-                    .iter()
-                    .map(|entry| self.window.hours(entry.at))
-                    .collect();
-                let _scope = Scope {
-                    outlook: self.outlook.as_ref(),
-                    window: self.window,
-                    now_h: self.window.hours(Timestamp::now()),
+                let now = Timestamp::now();
+                Scope {
+                    home: self.home,
+                    limits: self.scope_limits(now),
+                    now,
+                    home_outlook: self.outlook.as_ref(),
+                    displaced_outlook: self.displaced_outlook.as_ref(),
+                    serial: self.serial,
                     zone: &self.zone,
                     traces: &traces,
                     reading: self.reading,
-                    intakes: &intakes,
-                    current: self
-                        .outlook
-                        .as_ref()
-                        .is_some_and(|outlook| outlook.serial == self.serial),
+                    intakes: &self.casebook.intake,
                 }
-                .show(ui);
+                .show(ui, &mut self.viewport, |ui| {
+                    plate(ui, "BACK TO NOW", false, 118.0).clicked()
+                });
             }
         }
     }
@@ -498,7 +567,7 @@ impl Druggie {
         let Some(outlook) = &self.outlook else {
             return;
         };
-        let now_h = self.window.hours(Timestamp::now());
+        let now_h = outlook.window.hours(Timestamp::now());
         let at = outlook
             .grid
             .iter()

@@ -2,10 +2,13 @@
 //! instrument. Each substance is a Trace, its median bright and its spread a
 //! band; the Reticle reads every Trace at the moment under the pointer.
 
+use crate::casebook::Entry;
 use brass_poolrooms::chrome;
 use druggie_engine::ensemble::{Budget, Reading};
 use egui::{Align2, Color32, FontFamily, Mesh, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use std::ops::Range;
 
 use crate::{casebook::Window, outlook::Outlook};
 
@@ -136,26 +139,145 @@ pub fn written(band: [f32; 5], reading: Reading) -> String {
     format!("{median} {}  [{low} to {high}]", unit(reading))
 }
 
+const MIN_SPAN_H: f64 = 1.0;
+const MAX_SPAN_H: f64 = *crate::configuration::BACK.end() + *crate::configuration::AHEAD.end();
+const WHEEL_RATE: f64 = 0.005;
+
+#[derive(Clone, Copy, Default)]
+pub struct Viewport(Option<Window>);
+
+#[derive(Clone, Copy)]
+pub struct Limits(Window);
+
+impl Limits {
+    pub fn new(home: Window, now: Timestamp, earliest: Option<Timestamp>) -> Self {
+        let left_h = earliest.map_or(home.left_h, |at| home.left_h.min(home.hours(at) - 24.0));
+        let right_h = home.hours(now) + *crate::configuration::AHEAD.end();
+        Self(Window {
+            left_h,
+            span_h: right_h - left_h,
+            ..home
+        })
+    }
+
+    fn fit(self, mut window: Window) -> Window {
+        let bounds = self.0.rebased(window.anchor);
+        if window.span_h <= bounds.span_h {
+            window.left_h = window.left_h.clamp(
+                bounds.left_h,
+                (bounds.right_h() - window.span_h).max(bounds.left_h),
+            );
+        }
+        window
+    }
+}
+
+impl Viewport {
+    fn window(self, home: Window) -> Window {
+        self.0.unwrap_or(home)
+    }
+
+    pub fn displaced(self) -> Option<Window> {
+        self.0
+    }
+
+    pub fn home(&mut self) {
+        self.0 = None;
+    }
+
+    pub fn zoom(&mut self, home: Window, limits: Limits, factor: f64, pivot: f64) {
+        if factor.is_finite() && factor > 0.0 && (factor - 1.0).abs() > f64::EPSILON {
+            let before = self.window(home);
+            let span_h =
+                (before.span_h / factor).clamp(MIN_SPAN_H, MAX_SPAN_H.min(limits.0.span_h));
+            self.steer(
+                before,
+                limits,
+                Window {
+                    left_h: before.left_h + pivot * (before.span_h - span_h),
+                    span_h,
+                    ..before
+                },
+            );
+        }
+    }
+
+    pub fn pan(&mut self, home: Window, limits: Limits, fraction: f64) {
+        if fraction.is_finite() && fraction != 0.0 {
+            let before = self.window(home);
+            self.steer(
+                before,
+                limits,
+                Window {
+                    left_h: before.left_h + before.span_h * fraction,
+                    ..before
+                },
+            );
+        }
+    }
+
+    fn steer(&mut self, before: Window, limits: Limits, window: Window) {
+        let fitted = limits.fit(window);
+        if fitted != before {
+            self.0 = Some(fitted);
+        }
+    }
+}
+
+pub fn coverage(window: Window) -> Window {
+    let span_h = (2.0 * window.span_h).min(MAX_SPAN_H);
+    Window {
+        left_h: window.left_h - (span_h - window.span_h) / 2.0,
+        span_h,
+        ..window
+    }
+}
+
 pub struct Scope<'a> {
-    pub outlook: Option<&'a Outlook>,
-    pub window: Window,
-    /// Hours from the window's anchor to the present.
-    pub now_h: f64,
+    pub home: Window,
+    pub limits: Limits,
+    pub now: Timestamp,
+    pub home_outlook: Option<&'a Outlook>,
+    pub displaced_outlook: Option<&'a Outlook>,
+    pub serial: u64,
     pub zone: &'a TimeZone,
     /// Per substance: its abbreviation and whether its Trace is drawn.
     pub traces: &'a [(&'a str, bool)],
     pub reading: Reading,
-    /// Hours of every intake in the window.
-    pub intakes: &'a [f64],
-    /// Whether the outlook answers the Casebook as it now stands.
-    pub current: bool,
+    pub intakes: &'a [Entry],
 }
 
 struct Frame {
     plot: Rect,
-    left_h: f64,
-    span_h: f64,
+    window: Window,
     ceiling: f32,
+}
+
+struct Samples<'a> {
+    outlook: &'a Outlook,
+    /// The Outlook's anchor on the frame's clock.
+    offset_h: f64,
+    near: Range<usize>,
+}
+
+impl<'a> Samples<'a> {
+    fn new(outlook: &'a Outlook, window: Window) -> Option<Self> {
+        let on_grid = window.rebased(outlook.window.anchor);
+        let first = outlook.grid.partition_point(|&hour| hour < on_grid.left_h);
+        let past = outlook
+            .grid
+            .partition_point(|&hour| hour <= on_grid.right_h());
+        if first == outlook.grid.len() || past == 0 {
+            return None;
+        }
+        // Keep one sample outside each edge for segments crossing the clip.
+        let near = first.saturating_sub(1)..(past + 1).min(outlook.grid.len());
+        Some(Self {
+            outlook,
+            offset_h: window.hours(outlook.window.anchor),
+            near,
+        })
+    }
 }
 
 impl Frame {
@@ -164,7 +286,8 @@ impl Frame {
         reason = "screen coordinates are single precision"
     )]
     fn x(&self, hours: f64) -> f32 {
-        self.plot.left() + self.plot.width() * ((hours - self.left_h) / self.span_h) as f32
+        self.plot.left()
+            + self.plot.width() * ((hours - self.window.left_h) / self.window.span_h) as f32
     }
 
     fn y(&self, value: f32) -> f32 {
@@ -172,7 +295,8 @@ impl Frame {
     }
 
     fn hours(&self, x: f32) -> f64 {
-        self.left_h + self.span_h * f64::from((x - self.plot.left()) / self.plot.width())
+        self.window.left_h
+            + self.window.span_h * f64::from((x - self.plot.left()) / self.plot.width())
     }
 }
 
@@ -189,9 +313,14 @@ fn stride(span: f32, most: f32) -> f32 {
 }
 
 impl Scope<'_> {
-    pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
+    pub fn show(
+        self,
+        ui: &mut egui::Ui,
+        viewport: &mut Viewport,
+        back_to_now: impl FnOnce(&mut egui::Ui) -> bool,
+    ) {
         let arena = ui.available_rect_before_wrap();
-        let response = ui.allocate_rect(arena, Sense::hover());
+        let _arena = ui.allocate_rect(arena, Sense::hover());
         let painter = ui.painter_at(arena);
         painter.rect_filled(arena, 2.0, TUBE);
         painter.rect_stroke(
@@ -202,14 +331,35 @@ impl Scope<'_> {
         );
         let font = chrome::spatial_font(ui.ctx(), 11.0, FontFamily::Proportional);
         let plot = Rect::from_min_max(arena.min + vec2(58.0, 14.0), arena.max - vec2(16.0, 30.0));
-        let span_h = self.window.back_h + self.window.ahead_h;
+        if !plot.is_positive() {
+            return;
+        }
+        let response = ui.interact(plot, ui.id().with("scope-plot"), Sense::click_and_drag());
+        self.steer(ui, &response, viewport, plot);
+        let window = viewport.window(self.home);
+        let outlook = if viewport.displaced().is_some() {
+            [self.home_outlook, self.displaced_outlook]
+                .into_iter()
+                .flatten()
+                .max_by(|a, b| {
+                    a.window
+                        .overlap(window)
+                        .total_cmp(&b.window.overlap(window))
+                        .then(a.serial.cmp(&b.serial))
+                })
+        } else {
+            self.home_outlook
+        };
+        let samples = outlook.and_then(|outlook| Samples::new(outlook, window));
         let shown: Vec<usize> = (0..self.traces.len())
             .filter(|&substance| self.traces[substance].1)
             .collect();
-        let peak = self.outlook.map_or(0.0, |outlook| {
+        let peak = samples.as_ref().map_or(0.0, |samples| {
             shown
                 .iter()
-                .flat_map(|&substance| outlook.bands[substance].of(self.reading))
+                .flat_map(|&substance| {
+                    &samples.outlook.bands[substance].of(self.reading)[samples.near.clone()]
+                })
                 .map(|band| band[4])
                 .fold(0.0, f32::max)
         });
@@ -220,17 +370,17 @@ impl Scope<'_> {
         let step = stride(peak.max(floor) * 1.08, 5.0);
         let frame = Frame {
             plot,
-            left_h: -self.window.back_h,
-            span_h,
+            window,
             ceiling: (peak.max(floor) * 1.08 / step).ceil() * step,
         };
 
         self.graticule(&painter, &frame, step, &font);
-        if let Some(outlook) = self.outlook {
+        let clipped = painter.with_clip_rect(plot);
+        if let Some(samples) = &samples {
             for &substance in &shown {
-                self.trace(&painter, &frame, outlook, substance);
+                self.trace(&clipped, &frame, samples, substance);
             }
-        } else {
+        } else if outlook.is_none() {
             painter.text(
                 plot.center(),
                 Align2::CENTER_CENTER,
@@ -239,11 +389,11 @@ impl Scope<'_> {
                 LEGEND,
             );
         }
-        for &hour in self.intakes {
-            let x = frame.x(hour);
+        for entry in self.intakes {
+            let x = frame.x(window.hours(entry.at));
             if plot.x_range().contains(x) {
                 let base = pos2(x, plot.bottom());
-                painter.add(Shape::convex_polygon(
+                clipped.add(Shape::convex_polygon(
                     vec![
                         base + vec2(-4.0, 0.0),
                         base + vec2(4.0, 0.0),
@@ -254,35 +404,102 @@ impl Scope<'_> {
                 ));
             }
         }
-        let now = frame.x(self.now_h);
+        let now = frame.x(window.hours(self.now));
         if plot.x_range().contains(now) {
-            painter.extend(Shape::dashed_line(
+            clipped.extend(Shape::dashed_line(
                 &[pos2(now, plot.top()), pos2(now, plot.bottom())],
                 Stroke::new(1.0, chrome::TEXT),
                 6.0,
                 4.0,
             ));
+            let (x, align) = if now + 36.0 <= plot.right() {
+                (now + 4.0, Align2::LEFT_TOP)
+            } else {
+                (now - 4.0, Align2::RIGHT_TOP)
+            };
             painter.text(
-                pos2(now + 4.0, plot.top()),
-                Align2::LEFT_TOP,
+                pos2(x, plot.top()),
+                align,
                 "NOW",
                 font.clone(),
                 chrome::TEXT,
             );
         }
-        let picture = self.outlook.map_or(0, |outlook| {
+        let picture = outlook.map_or(0, |outlook| {
             outlook.serial
                 ^ (outlook.twins as u64).rotate_left(32)
                 ^ u64::from(outlook.budget.is_some())
         });
         glass(&painter, arena, ui.ctx().pixels_per_point(), picture);
-        if let Some(outlook) = self.outlook
+        if let Some(samples) = &samples
+            && !response.dragged()
             && let Some(pointer) = response.hover_pos()
             && plot.contains(pointer)
         {
-            self.reticle(&painter, &frame, outlook, &shown, pointer, &font);
+            self.reticle(&clipped, &frame, samples, &shown, pointer, &font);
         }
-        response
+        if viewport.displaced().is_some() {
+            let shelf = Rect::from_min_max(
+                plot.left_top() + vec2(8.0, 18.0),
+                plot.right_top() + vec2(-8.0, 46.0),
+            );
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("scope-back-to-now")
+                    .max_rect(shelf)
+                    .layout(egui::Layout::right_to_left(egui::Align::Min)),
+            );
+            if back_to_now(&mut child) {
+                viewport.home();
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    fn steer(&self, ui: &egui::Ui, response: &egui::Response, viewport: &mut Viewport, plot: Rect) {
+        let primary = egui::PointerButton::Primary;
+        if response.double_clicked_by(primary) {
+            viewport.home();
+            return;
+        }
+        if response.contains_pointer() {
+            let (scroll, touch, zoom, pointer) = ui.ctx().input_mut(|input| {
+                (
+                    std::mem::take(&mut input.smooth_scroll_delta),
+                    input.multi_touch(),
+                    input.zoom_delta(),
+                    input.pointer.hover_pos(),
+                )
+            });
+            if let Some(pointer) = touch.map(|touch| touch.center_pos).or(pointer) {
+                let pivot = f64::from(((pointer.x - plot.left()) / plot.width()).clamp(0.0, 1.0));
+                let wheel = if touch.is_some() {
+                    0.0
+                } else {
+                    f64::from(scroll.y)
+                };
+                let factor = (WHEEL_RATE * wheel).exp() * f64::from(zoom);
+                viewport.zoom(self.home, self.limits, factor, pivot);
+            }
+            if touch.is_none() {
+                viewport.pan(self.home, self.limits, -f64::from(scroll.x / plot.width()));
+            }
+        }
+        let held = response.dragged_by(primary);
+        let drag = if held && response.drag_started() {
+            ui.input(|input| input.pointer.total_drag_delta())
+                .unwrap_or_default()
+        } else if held || response.drag_stopped_by(primary) {
+            ui.input(|input| input.pointer.delta())
+        } else {
+            egui::Vec2::ZERO
+        };
+        viewport.pan(self.home, self.limits, -f64::from(drag.x / plot.width()));
+        if held {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
     }
 
     fn graticule(&self, painter: &egui::Painter, frame: &Frame, step: f32, font: &egui::FontId) {
@@ -318,39 +535,49 @@ impl Scope<'_> {
             font.clone(),
             LEGEND,
         );
-        // Time lines fall on whole hours of the subject's clock.
-        let every = match frame.span_h {
-            span if span <= 14.0 => 1.0,
-            span if span <= 40.0 => 3.0,
-            span if span <= 80.0 => 6.0,
-            _ => 12.0,
-        };
-        let anchor = self.window.anchor.to_zoned_datetime(self.zone.clone());
-        let clock = f64::from(anchor.hour()) + f64::from(anchor.minute()) / 60.0;
-        let mut hour = ((frame.left_h + clock) / every).ceil() * every - clock;
-        while hour <= frame.left_h + frame.span_h {
+        let window = frame.window;
+        let label_width = painter
+            .layout_no_wrap("WED 00:00".into(), font.clone(), LEGEND)
+            .size()
+            .x;
+        let minimum = 3600.0 * window.span_h * f64::from((label_width + 18.0) / plot.width());
+        let every = [
+            60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0, 7200.0, 10_800.0, 21_600.0, 43_200.0,
+            86_400.0, 172_800.0, 345_600.0, 691_200.0,
+        ]
+        .into_iter()
+        .find(|&seconds| seconds >= minimum)
+        .unwrap_or(691_200.0);
+        let anchor = window.anchor.to_zoned_datetime(self.zone.clone());
+        let clock = f64::from(anchor.hour()) * 3600.0
+            + f64::from(anchor.minute()) * 60.0
+            + f64::from(anchor.second());
+        let phase = clock + f64::from(anchor.subsec_nanosecond()) * 1e-9;
+        let zoned_tick =
+            |tick: f64| anchor.checked_add(jiff::SignedDuration::from_secs_f64(tick - clock));
+        let mut tick = ((window.left_h * 3600.0 + phase) / every).ceil() * every;
+        let mut prior = zoned_tick(tick - every).ok().map(|at| at.date());
+        while tick <= window.right_h().mul_add(3600.0, phase) {
+            let hour = (tick - phase) / 3600.0;
             let x = frame.x(hour);
             dashed(pos2(x, plot.top()), pos2(x, plot.bottom()));
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "an offset of at most some hundred hours is whole seconds well within range"
-            )]
-            let seconds = (hour * 3600.0).round() as i64;
-            if let Ok(instant) = anchor.checked_add(jiff::SignedDuration::from_secs(seconds)) {
-                let label = if instant.hour() == 0 {
-                    instant.strftime("%a %H:%M").to_string().to_uppercase()
-                } else {
+            if let Ok(instant) = zoned_tick(tick) {
+                let date = instant.date();
+                let label = if prior == Some(date) {
                     instant.strftime("%H:%M").to_string()
+                } else {
+                    instant.strftime("%a %H:%M").to_string().to_uppercase()
                 };
-                painter.text(
-                    pos2(x, plot.bottom() + 8.0),
-                    Align2::CENTER_TOP,
-                    label,
-                    font.clone(),
-                    LEGEND,
-                );
+                prior = Some(date);
+                let galley = painter.layout_no_wrap(label, font.clone(), LEGEND);
+                let half = galley.size().x / 2.0;
+                let edge = painter.clip_rect();
+                let x = (x - half)
+                    .min(edge.right() - 2.0 * half - 2.0)
+                    .max(edge.left());
+                painter.galley(pos2(x, plot.bottom() + 8.0), galley, LEGEND);
             }
-            hour += every;
+            tick += every;
         }
         painter.rect_stroke(
             plot,
@@ -360,9 +587,20 @@ impl Scope<'_> {
         );
     }
 
-    fn trace(&self, painter: &egui::Painter, frame: &Frame, outlook: &Outlook, substance: usize) {
+    fn trace(
+        &self,
+        painter: &egui::Painter,
+        frame: &Frame,
+        samples: &Samples<'_>,
+        substance: usize,
+    ) {
+        let outlook = samples.outlook;
         let colour = phosphor(substance);
-        let dim = if self.current { 1.0 } else { 0.45 };
+        let dim = if outlook.serial == self.serial {
+            1.0
+        } else {
+            0.45
+        };
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -371,11 +609,15 @@ impl Scope<'_> {
         let lit = |alpha: u8| faint(colour, (f32::from(alpha) * dim) as u8);
         let bands = outlook.bands[substance].of(self.reading);
         let curve = |level: usize| -> Vec<Pos2> {
-            outlook
-                .grid
-                .iter()
-                .zip(bands)
-                .map(|(hour, band)| pos2(frame.x(*hour), frame.y(band[level])))
+            samples
+                .near
+                .clone()
+                .map(|index| {
+                    pos2(
+                        frame.x(outlook.grid[index] + samples.offset_h),
+                        frame.y(bands[index][level]),
+                    )
+                })
                 .collect()
         };
         let ribbon = |lower: &[Pos2], upper: &[Pos2], alpha: u8| {
@@ -417,47 +659,49 @@ impl Scope<'_> {
         &self,
         painter: &egui::Painter,
         frame: &Frame,
-        outlook: &Outlook,
+        samples: &Samples<'_>,
         shown: &[usize],
         pointer: Pos2,
         font: &egui::FontId,
     ) {
         let plot = frame.plot;
         let hour = frame.hours(pointer.x);
-        let Some(first) = outlook.grid.first() else {
+        let outlook = samples.outlook;
+        let on_grid = hour - samples.offset_h;
+        let grid = &outlook.grid;
+        if !grid
+            .first()
+            .zip(grid.last())
+            .is_some_and(|(&first, &last)| (first..=last).contains(&on_grid))
+        {
             return;
-        };
-        let pace = outlook.grid.get(1).map_or(1.0, |second| second - first);
+        }
+        let high = grid.partition_point(|&sample| sample < on_grid).max(1);
+        let low = high - 1;
         #[expect(
             clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "the pointer lies within the plot, so the position is within the grid"
+            reason = "bands are single precision"
         )]
-        let at = (((hour - first) / pace).round().max(0.0) as usize).min(outlook.grid.len() - 1);
-        let x = frame.x(outlook.grid[at]);
+        let mixing = ((on_grid - grid[low]) / (grid[high] - grid[low])) as f32;
+        let at = if mixing < 0.5 { low } else { high };
+        let x = pointer.x;
         painter.line_segment(
             [pos2(x, plot.top()), pos2(x, plot.bottom())],
             Stroke::new(1.0, faint(chrome::TEXT, 150)),
         );
         let mut lines = Vec::new();
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "an offset of at most some hundred hours is whole seconds well within range"
-        )]
-        let seconds = (outlook.grid[at] * 3600.0).round() as i64;
-        if let Ok(instant) = self
-            .window
-            .anchor
-            .to_zoned_datetime(self.zone.clone())
-            .checked_add(jiff::SignedDuration::from_secs(seconds))
-        {
+        if let Some(at) = frame.window.instant(hour) {
+            let instant = at.to_zoned_datetime(self.zone.clone());
             lines.push((
                 instant.strftime("%a %H:%M").to_string().to_uppercase(),
                 chrome::TEXT,
             ));
         }
         for &substance in shown {
-            let band = outlook.bands[substance].of(self.reading)[at];
+            let bands = outlook.bands[substance].of(self.reading);
+            let band = std::array::from_fn(|level| {
+                (bands[high][level] - bands[low][level]).mul_add(mixing, bands[low][level])
+            });
             painter.circle_filled(pos2(x, frame.y(band[2])), 3.5, phosphor(substance));
             lines.push((
                 format!(
@@ -576,5 +820,48 @@ fn apportion(
             font.clone(),
             LEGEND,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_keeps_the_pivot_until_it_hits_a_bound() -> Result<(), jiff::Error> {
+        let now = Timestamp::UNIX_EPOCH;
+        let home = Window {
+            anchor: now,
+            left_h: -12.0,
+            span_h: 36.0,
+        };
+        let limits = Limits::new(home, now, Some(Timestamp::from_second(-96 * 3600)?));
+        let mut view = Viewport::default();
+        let pivot = 0.7;
+        let close = |actual: f64, wanted: f64| {
+            assert!(
+                (actual - wanted).abs() < 1e-9,
+                "got {actual}, want {wanted}"
+            );
+        };
+
+        view.zoom(home, limits, 1e6, pivot);
+        let narrow = view.window(home);
+        close(narrow.span_h, 1.0);
+        close(
+            narrow.left_h + pivot * narrow.span_h,
+            home.left_h + pivot * home.span_h,
+        );
+
+        view.zoom(home, limits, 1e-6, 0.1);
+        let wide = view.window(home);
+        close(wide.span_h, 192.0);
+        close(wide.right_h(), 96.0);
+
+        view.pan(home, limits, -4.0);
+        let early = view.window(home);
+        close(early.left_h, -120.0);
+        close(early.span_h, wide.span_h);
+        Ok(())
     }
 }

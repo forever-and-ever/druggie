@@ -83,18 +83,63 @@ pub struct Casebook {
     pub intake: Vec<Entry>,
 }
 
-/// The span of time a case is read over, in hours about an anchor.
+/// A span of time on an absolute clock, from an offset of its anchor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Window {
     pub anchor: Timestamp,
-    pub back_h: f64,
-    pub ahead_h: f64,
+    pub left_h: f64,
+    pub span_h: f64,
 }
 
 impl Window {
     /// Hours from the anchor to `instant`.
     pub fn hours(self, instant: Timestamp) -> f64 {
         instant.duration_since(self.anchor).as_secs_f64() / 3600.0
+    }
+
+    pub fn right_h(self) -> f64 {
+        self.left_h + self.span_h
+    }
+
+    pub fn rebased(self, anchor: Timestamp) -> Self {
+        Self {
+            anchor,
+            left_h: self.left_h - self.hours(anchor),
+            ..self
+        }
+    }
+
+    pub fn instant(self, hour: f64) -> Option<Timestamp> {
+        self.anchor
+            .checked_add(jiff::SignedDuration::from_secs_f64(hour * 3600.0))
+            .ok()
+    }
+
+    pub fn overlap(self, other: Self) -> f64 {
+        let on_clock = other.rebased(self.anchor);
+        let overlap = self.right_h().min(on_clock.right_h()) - self.left_h.max(on_clock.left_h);
+        if overlap + 1e-8 >= other.span_h {
+            other.span_h
+        } else {
+            overlap.max(0.0)
+        }
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the Scope limits simulation windows to 192 hours"
+    )]
+    fn segments(self) -> u32 {
+        (self.span_h / STEP_H).ceil().max(180.0) as u32
+    }
+
+    pub fn resolves(self, visible: Self) -> bool {
+        let visible = visible.rebased(self.anchor);
+        let step = self.span_h / f64::from(self.segments());
+        self.left_h <= visible.left_h + 1e-8
+            && self.right_h() >= visible.right_h() - 1e-8
+            && step <= (visible.span_h / 80.0).min(STEP_H) + 1e-8
     }
 }
 
@@ -208,11 +253,11 @@ impl Casebook {
             }
         }
 
-        let left = -window.back_h;
+        let left = window.left_h;
         let mut draughts = Vec::new();
         for entry in &self.intake {
             let at = window.hours(entry.at);
-            if at < left - MEMORY_H || at > window.ahead_h {
+            if at < left - MEMORY_H || at > window.right_h() {
                 continue;
             }
             let Some(vehicle) = ledger.vehicles.position(&Name::new(&entry.vehicle)) else {
@@ -231,19 +276,14 @@ impl Casebook {
             .iter()
             .map(|draught| draught.at)
             .fold(left, f64::min);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a window of at most some hundred hours holds a few thousand readings"
-        )]
-        let readings = ((window.back_h + window.ahead_h) / STEP_H).round() as u32;
+        let segments = window.segments();
         let case = Case {
             start,
             weight_kg: self.subject.weight_kg,
             episodes,
             draughts,
-            grid: (0..=readings)
-                .map(|reading| left + f64::from(reading) * STEP_H)
+            grid: (0..=segments)
+                .map(|reading| left + window.span_h * (f64::from(reading) / f64::from(segments)))
                 .collect(),
         };
         (case, strays)
