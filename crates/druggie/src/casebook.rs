@@ -216,7 +216,7 @@ impl Casebook {
                 continue;
             }
             let Some(vehicle) = ledger.vehicles.position(&Name::new(&entry.vehicle)) else {
-                strays.push(format!("vehicle {}", entry.vehicle));
+                strays.push(format!("product {}", entry.vehicle));
                 continue;
             };
             draughts.push(Draught {

@@ -47,7 +47,7 @@ const LISTED: usize = 24;
 const WATER: SettingSpec = SettingSpec::new(
     "living_water",
     "LIVING WATER",
-    "Let controls displace the chamber's one water body.",
+    "Let controls ripple the water.",
 );
 const HOURS_BACK: SettingSpec = SettingSpec::new(
     "hours_back",
@@ -145,13 +145,18 @@ fn glossary(term: egui::Response, title: &str, definition: &str) -> egui::Respon
         })
 }
 
-fn datum(ui: &mut egui::Ui, label: &str, value: String, colour: egui::Color32) {
-    let _row = ui.horizontal(|ui| {
-        let _label = ui.label(chrome::TypeRole::Label.text(label).color(colour));
-        let _value = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(chrome::muted(value))
-        });
-    });
+/// One named reading; the response covers its name and its value.
+fn datum(ui: &mut egui::Ui, label: &str, value: String, colour: egui::Color32) -> egui::Response {
+    ui.horizontal(|ui| {
+        let label = ui.label(chrome::TypeRole::Label.text(label).color(colour));
+        let value = ui
+            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(chrome::muted(value))
+            })
+            .inner;
+        label.union(value)
+    })
+    .inner
 }
 
 impl Druggie {
@@ -273,7 +278,7 @@ impl Druggie {
             self.outlook = Some(outlook);
         }
         if let Some(ScribeOutcome::Fault { message, .. }) = self.scribe.take_outcome() {
-            self.fault = Some(format!("THE CASEBOOK WAS NOT SAVED: {message}"));
+            self.fault = Some(format!("THE RECORD WAS NOT SAVED: {message}"));
         }
         let before = self.casebook.clone();
         let settings_invoked = !self.guide.is_open() && self.settings.take_shortcut(&ctx);
@@ -335,7 +340,7 @@ impl Druggie {
             self.adopt_configuration();
         }
         if let Err(error) = self.scribe.tend(now, || self.casebook.clone()) {
-            self.fault = Some(format!("THE CASEBOOK WAS NOT SAVED: {error:#}"));
+            self.fault = Some(format!("THE RECORD WAS NOT SAVED: {error:#}"));
             return true;
         }
         changed
@@ -433,12 +438,11 @@ impl Druggie {
                     ui.vertical_centered(|ui| {
                         let _title = ui.label(chrome::title("NOTHING IS LOGGED"));
                         let _detail = ui.label(chrome::muted(
-                            "Log a coffee, a tea or a tablet and the Scope draws what remains \
-                             of it in a body like yours, hour by hour, with how sure the \
-                             evidence lets it be. The record stays on this machine.",
+                            "Log a coffee, a tea or a tablet to see what remains of it in a \
+                             body like yours, hour by hour. The record stays on this machine.",
                         ));
                         ui.add_space(10.0);
-                        if plate(ui, "LOG AN INTAKE NOW", false, 220.0).clicked() {
+                        if plate(ui, "LOG INTAKE", false, 220.0).clicked() {
                             self.log_intake();
                         }
                     });
@@ -468,7 +472,10 @@ impl Druggie {
         if !self.strays.is_empty() {
             let _strays = ui.label(
                 chrome::TypeRole::Label
-                    .text(format!("NOT IN THE LEDGER: {}", self.strays.join(", ")))
+                    .text(format!(
+                        "LEFT OUT, NOT RECOGNISED: {}",
+                        self.strays.join(", ")
+                    ))
                     .color(chrome::HOT),
             );
         }
@@ -489,7 +496,6 @@ impl Druggie {
 
     fn now(&mut self, ui: &mut egui::Ui) {
         let Some(outlook) = &self.outlook else {
-            let _waiting = ui.label(chrome::muted("RUNNING THE TWINS"));
             return;
         };
         let now_h = self.window.hours(Timestamp::now());
@@ -500,25 +506,21 @@ impl Druggie {
             .unwrap_or(outlook.grid.len().saturating_sub(1));
         for (substance, entry) in self.ledger.substances.iter().enumerate() {
             let band = outlook.bands[substance].of(self.reading)[at];
-            datum(
+            let reading = datum(
                 ui,
                 &entry.name.to_uppercase(),
                 scope::written(band, self.reading),
                 scope::phosphor(substance),
             );
+            let _card = glossary(
+                reading,
+                "Estimate",
+                "The middle estimate, then the range that nine in ten cases like yours fall \
+                 in, given what the evidence leaves uncertain about people like you, your \
+                 products and the day. On the Scope the outer band is that range and the \
+                 inner band holds half.",
+            );
         }
-        let stage = match (&outlook.budget, outlook.twins) {
-            (Some(_), twins) => format!("{twins} TWINS, SPREAD APPORTIONED"),
-            (None, twins) => format!("{twins} TWINS, REFINING"),
-        };
-        let stage = ui.label(chrome::muted(stage));
-        let _card = glossary(
-            stage,
-            "Twin",
-            "One simulated body: a joint draw of everything the evidence leaves uncertain \
-             about people like you, your products and the occasion. The bands are where \
-             the middle 50 % and 90 % of Twins lie.",
-        );
     }
 
     fn subject(&mut self, ui: &mut egui::Ui, today: Date) {
@@ -550,16 +552,11 @@ impl Druggie {
             let input = NumberInput::new(&mut subject.weight_kg, 30.0..=300.0, 1.0, 0).show(ui);
             self.water.number_input(&input);
         });
-        let _scope = ui.label(chrome::muted(
-            "Adults who are not pregnant. Sex and age enter only through Factors the \
-             Ledger rules on.",
-        ));
+        let _remit = ui.label(chrome::muted("For adults who are not pregnant."));
     }
 
     fn factors(&mut self, ui: &mut egui::Ui, today: Date) {
         for factor in &self.ledger.factors {
-            let name = ui.label(chrome::TypeRole::Label.text(factor.name.to_uppercase()));
-            let _card = glossary(name, &factor.name, &factor.glossary);
             let declared: Vec<_> = factor
                 .level
                 .iter()
@@ -570,14 +567,13 @@ impl Druggie {
                 .effects()
                 .iter()
                 .any(|effect| self.ledger.factors[effect.factor].id == factor.id);
-            if !modelled {
-                let _idle = ui.label(chrome::muted("EXAMINED; NOT MODELLED. SEE THE LEDGER."));
+            // Only what the subject can declare and the model acts on is offered
+            // here; the Ledger shows every Factor examined.
+            if !modelled || declared.is_empty() {
                 continue;
             }
-            if declared.is_empty() {
-                let _implied = ui.label(chrome::muted("FOLLOWS FROM THE SUBJECT"));
-                continue;
-            }
+            let name = ui.label(chrome::TypeRole::Label.text(factor.name.to_uppercase()));
+            let _card = glossary(name, &factor.name, &factor.glossary);
             let names: Vec<String> = declared
                 .iter()
                 .map(|level| level.name.to_uppercase())
@@ -658,13 +654,13 @@ impl Druggie {
             })
             .count();
         if stacked > 1 {
-            let _stacked = ui.label(chrome::muted(format!(
-                "{stacked} FACTORS HELD TOGETHER. THEIR EFFECTS ARE MULTIPLIED; NO SOURCE TESTS \
-                 THE COMBINATION."
-            )));
+            let _stacked = ui.label(chrome::muted(
+                "The effects of several are multiplied; no study tested them together.",
+            ));
         }
-        let _scope = ui.label(chrome::muted(
-            "A Factor not listed was not examined. The LEDGER says what was.",
+        let _remit = ui.label(chrome::muted(
+            "No other habit, medicine or condition is accounted for. The LEDGER says what \
+             was examined.",
         ));
     }
 

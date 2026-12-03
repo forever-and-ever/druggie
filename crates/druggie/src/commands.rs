@@ -38,7 +38,7 @@ const EDICTS: [CommandSpec<Edict, Context>; 4] = [
         "Log an intake",
         CommandScope::Global,
     )
-    .with_detail("Adds an intake of the last vehicle used, taken now.")
+    .with_detail("Adds another of what you last had, taken now.")
     .with_default_shortcuts(&LOG_INTAKE),
     CommandSpec::new(
         Edict::ShowScope,

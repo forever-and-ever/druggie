@@ -234,7 +234,7 @@ impl Scope<'_> {
             painter.text(
                 plot.center(),
                 Align2::CENTER_CENTER,
-                "RUNNING THE TWINS",
+                "ESTIMATING",
                 font.clone(),
                 LEGEND,
             );
@@ -546,7 +546,7 @@ fn apportion(
     painter.text(
         corner,
         Align2::LEFT_TOP,
-        format!("{trace} SPREAD"),
+        format!("{trace} RANGE COMES FROM"),
         font.clone(),
         LEGEND,
     );

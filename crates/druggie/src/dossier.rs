@@ -8,9 +8,7 @@ use brass_poolrooms::{
     water::Surface,
 };
 use druggie_engine::{
-    ledger::{
-        Basis, Channel, Class, Domain, Ledger, Measure, Name, Role, Source, Statistic, Verdict,
-    },
+    ledger::{Basis, Channel, Domain, Ledger, Measure, Name, Role, Source, Statistic, Verdict},
     model::{Model, Population},
     posterior::Posterior,
 };
@@ -66,7 +64,6 @@ impl Estimate {
 
 /// What the posterior concluded about each quantity the Ledger defines.
 pub struct Digest {
-    draws: usize,
     clearance: Vec<Estimate>,
     volume: Vec<Estimate>,
     half_life: Vec<Estimate>,
@@ -108,7 +105,6 @@ impl Digest {
             .first()
             .map_or(0, |population| population.absorption.len());
         Self {
-            draws: posterior.len(),
             clearance: each(substances, &|population, index| population.clearance[index]),
             volume: each(substances, &|population, index| population.volume[index]),
             half_life: each(substances, &|population, index| {
@@ -257,26 +253,25 @@ pub fn show(
                  measured curves of people the model was not fitted to; ASSUMPTIONS says what \
                  else it takes on trust.",
             );
-            datum(ui, "posterior", format!("{} joint draws", digest.draws));
-            datum(ui, "seal", ledger.seal.to_string());
+            let findings = |role: Role| {
+                ledger
+                    .studies
+                    .iter()
+                    .flat_map(|study| &study.finding)
+                    .filter(|finding| finding.role == role)
+                    .count()
+            };
+            let withheld = match findings(Role::Holdout) {
+                0 => String::new(),
+                withheld => format!(", {withheld} withheld to check the fit"),
+            };
             datum(
                 ui,
                 "evidence",
                 format!(
-                    "{} studies, {} findings weighed, {} withheld to check the fit",
+                    "{} studies, {} findings weighed{withheld}",
                     ledger.studies.len(),
-                    ledger
-                        .studies
-                        .iter()
-                        .flat_map(|study| &study.finding)
-                        .filter(|finding| finding.role == Role::Fit)
-                        .count(),
-                    ledger
-                        .studies
-                        .iter()
-                        .flat_map(|study| &study.finding)
-                        .filter(|finding| finding.role == Role::Holdout)
-                        .count(),
+                    findings(Role::Fit),
                 ),
             );
         });
@@ -399,24 +394,19 @@ pub fn show(
         fold(ui, "FACTORS", true, &mut |ui| {
             body(
                 ui,
-                "A Factor is anything about you or your week that may move a parameter. Each \
-                 is ruled on channel by channel. A Factor the ledger does not list was not \
-                 examined; it is not known to be without effect.",
+                "A Factor is anything about you or your week that may change how the body \
+                 handles these substances. Each is judged process by process. A Factor not \
+                 listed here was not examined; it is not known to be without effect.",
             );
+            let mut searches = ledger.factors.iter().map(|factor| factor.searched.as_str());
+            let census = searches
+                .next()
+                .filter(|first| searches.all(|other| other == *first));
+            if let Some(census) = census {
+                aside(ui, format!("SEARCHED  {census}"));
+            }
             for (index, factor) in ledger.factors.iter().enumerate() {
                 head(ui, &factor.name);
-                datum(
-                    ui,
-                    "kind",
-                    match factor.class {
-                        Class::Trait => "trait",
-                        Class::Condition => "condition",
-                        Class::Habit => "habit",
-                        Class::Medication => "medication",
-                        Class::Diet => "diet",
-                    }
-                    .to_owned(),
-                );
                 body(ui, factor.glossary.as_str());
                 for ruling in &factor.ruling {
                     let verdict = match &ruling.verdict {
@@ -441,11 +431,13 @@ pub fn show(
                     aside(ui, ruling.because.as_str());
                     cited(ui, ledger, &ruling.sources);
                 }
-                aside(ui, format!("SEARCHED  {}", factor.searched));
+                if census.is_none() {
+                    aside(ui, format!("SEARCHED  {}", factor.searched));
+                }
             }
         });
 
-        fold(ui, "VEHICLES", false, &mut |ui| {
+        fold(ui, "PRODUCTS", false, &mut |ui| {
             for vehicle in &ledger.vehicles {
                 head(ui, &vehicle.name);
                 for content in &vehicle.content {
@@ -502,7 +494,7 @@ pub fn show(
                 head(ui, study.source.as_str());
                 body(ui, source.citation.as_str());
                 datum(ui, "design", study.design.clone());
-                datum(ui, "read", study.audit.clone());
+                aside(ui, study.audit.as_str());
                 for arm in &study.arm {
                     datum(
                         ui,
