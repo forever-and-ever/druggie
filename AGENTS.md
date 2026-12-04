@@ -5,6 +5,7 @@ druggie: Bayesian calculator of what remains in the body after an intake; caffei
 - `cargo run --release -p druggie-forge -- probe` after touching model, likelihood or ledger: gradient miss stays below 1e-3
 - `cargo run --release -p druggie-forge -- quench` after editing ledger structure, Factors or studies; gate fails until quenched
 - `scripts/playtest OUT_DIR` for hermetic screenshot of running app
+- `cargo install --locked --force --path crates/druggie` once a change lands on main; PATH `druggie` runs main
 
 ## invariants
 - Every ledger number: Source read ad fontes, printed fragment, place; none from memory or from an index of studies
