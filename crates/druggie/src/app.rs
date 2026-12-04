@@ -131,6 +131,8 @@ pub struct Druggie {
     shown: Vec<bool>,
     /// The key of the intake whose editor is open.
     open: Option<u64>,
+    /// What the user has typed to find a Factor to add.
+    factor_search: String,
     configuration: ConfigurationLedger<Configuration>,
     panels: PanelNavigator,
     guide: CommandGuide,
@@ -145,6 +147,14 @@ fn plate(ui: &mut egui::Ui, label: &str, selected: bool, width: f32) -> egui::Re
     let response = ui.add(button);
     chrome::tension(ui, &response);
     response
+}
+
+/// `text` with its first letter lowered, to stand inside a sentence.
+fn lowered(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_lowercase().chain(letters).collect()
+    })
 }
 
 /// Attach a glossary card: one title and one direct definition.
@@ -210,6 +220,7 @@ impl Druggie {
                 .map(|substance| substance < 2)
                 .collect(),
             open: None,
+            factor_search: String::new(),
             ledger,
             model,
             digest,
@@ -619,104 +630,139 @@ impl Druggie {
         let _remit = ui.label(chrome::muted("For adults who are not pregnant."));
     }
 
-    fn factors(&mut self, ui: &mut egui::Ui, today: Date) {
-        for factor in &self.ledger.factors {
-            let declared: Vec<_> = factor
-                .level
-                .iter()
-                .filter(|level| level.implied.is_none())
-                .collect();
-            let modelled = self
-                .model
-                .effects()
-                .iter()
-                .any(|effect| self.ledger.factors[effect.factor].id == factor.id);
-            // Only what the subject can declare and the model acts on is offered
-            // here; the Ledger shows every Factor examined.
-            if !modelled || declared.is_empty() {
-                continue;
-            }
-            let name = ui.label(chrome::TypeRole::Label.text(factor.name.to_uppercase()));
-            let _card = glossary(name, &factor.name, &factor.glossary);
-            let names: Vec<String> = declared
-                .iter()
-                .map(|level| level.name.to_uppercase())
-                .collect();
-            let labels: Vec<&str> = names.iter().map(String::as_str).collect();
-            let held = self
-                .casebook
-                .holding
-                .iter()
-                .position(|holding| holding.factor == factor.id.as_str());
-            let mut chosen = held.and_then(|held| {
-                declared
+    /// The Factors the subject can declare and the model acts on, in ledger
+    /// order. Only these are offered; the Ledger shows every Factor examined.
+    fn declarable(&self) -> Vec<usize> {
+        (0..self.ledger.factors.len())
+            .filter(|&index| {
+                self.ledger.factors[index]
+                    .level
                     .iter()
-                    .position(|level| level.id.as_str() == self.casebook.holding[held].level)
-            });
-            let spool = LabelSpool::new(&labels, &mut chosen)
-                .allow_none(true)
-                .show(ui, ("factor", factor.id.as_str()));
-            self.water.spool(&spool);
-            match (held, chosen) {
-                (None, Some(level)) => self.casebook.holding.push(Holding {
-                    factor: factor.id.to_string(),
-                    level: declared[level].id.to_string(),
-                    since: None,
-                    until: None,
-                }),
-                (Some(held), None) => {
-                    let _dropped = self.casebook.holding.remove(held);
-                }
-                (Some(held), Some(level)) => {
-                    self.casebook.holding[held].level = declared[level].id.to_string();
-                }
-                (None, None) => {}
-            }
-            if let Some(holding) = self
-                .casebook
-                .holding
-                .iter_mut()
-                .find(|holding| holding.factor == factor.id.as_str())
-            {
-                for (label, bound) in [("SINCE", &mut holding.since), ("UNTIL", &mut holding.until)]
-                {
-                    let mut dated = bound.is_some();
-                    let tick = Checkbox::new(&mut dated, label)
-                        .size(MechanismSize::Small)
-                        .show(ui);
-                    self.water.checkbox(&tick);
-                    *bound = match (*bound, dated) {
-                        (_, false) => None,
-                        (None, true) => Some(today),
-                        (Some(date), true) => {
-                            let mut day = Day(date);
-                            let spool =
-                                DateSpool::new(&mut day, 1990..=i32::from(today.year()) + 1)
-                                    .show(ui, (label, factor.id.as_str()));
-                            self.water.date_spool(&spool);
-                            Some(day.0)
-                        }
-                    };
-                }
-            }
-        }
-        let stacked = self
-            .ledger
-            .factors
-            .iter()
-            .enumerate()
-            .filter(|(index, factor)| {
-                self.casebook
-                    .holding
-                    .iter()
-                    .any(|holding| holding.factor == factor.id.as_str())
+                    .any(|level| level.implied.is_none())
                     && self
                         .model
                         .effects()
                         .iter()
-                        .any(|effect| effect.factor == *index)
+                        .any(|effect| effect.factor == index)
             })
-            .count();
+            .collect()
+    }
+
+    /// One section per Factor held, in the order they were added, then the
+    /// picker for the rest. A Factor of one level is held by being added; only
+    /// a Factor of several asks which.
+    fn factors(&mut self, ui: &mut egui::Ui, today: Date) {
+        let declarable = self.declarable();
+        let mut condemned = None;
+        for (slot, holding) in self.casebook.holding.iter_mut().enumerate() {
+            let Some(factor) = declarable
+                .iter()
+                .map(|&index| &self.ledger.factors[index])
+                .find(|factor| factor.id.as_str() == holding.factor)
+            else {
+                continue;
+            };
+            let levels: Vec<_> = factor
+                .level
+                .iter()
+                .filter(|level| level.implied.is_none())
+                .collect();
+            let definition = match levels.as_slice() {
+                [only] => format!("{} Counted as {}.", factor.glossary, lowered(&only.name)),
+                _ => factor.glossary.clone(),
+            };
+            let _section = ui.push_id(("factor", factor.id.as_str()), |ui| {
+                let (axed, inset) = ui
+                    .horizontal(|ui| {
+                        let axe = Monoglyph::symbol(Symbol::Remove)
+                            .size(MechanismSize::Small)
+                            .show(ui);
+                        self.water.monoglyph(&axe);
+                        let name =
+                            ui.label(chrome::TypeRole::Label.text(factor.name.to_uppercase()));
+                        let inset = name.rect.left() - ui.min_rect().left();
+                        let _card = glossary(name, &factor.name, &definition);
+                        (axe.clicked(), inset)
+                    })
+                    .inner;
+                if axed {
+                    condemned = Some(slot);
+                    return;
+                }
+                let _body = ui.horizontal(|ui| {
+                    ui.add_space(inset);
+                    let _column = ui.vertical(|ui| {
+                        if levels.len() > 1 {
+                            for level in &levels {
+                                let chosen = level.id.as_str() == holding.level;
+                                let row = ui.add(
+                                    egui::Button::selectable(
+                                        chosen,
+                                        (
+                                            chrome::TypeRole::Label.text(level.name.to_uppercase()),
+                                            egui::Atom::grow(),
+                                        ),
+                                    )
+                                    .min_size(egui::vec2(ui.available_width(), 0.0)),
+                                );
+                                if row.clicked() && !chosen {
+                                    self.water.click(row.rect);
+                                    holding.level = level.id.to_string();
+                                }
+                            }
+                        }
+                        let mut dated = [holding.since.is_some(), holding.until.is_some()];
+                        let _ticks = ui.horizontal(|ui| {
+                            for (label, dated) in ["SINCE", "UNTIL"].into_iter().zip(&mut dated) {
+                                let tick = Checkbox::new(dated, label)
+                                    .size(MechanismSize::Small)
+                                    .show(ui);
+                                self.water.checkbox(&tick);
+                            }
+                        });
+                        for ((label, bound), dated) in
+                            [("SINCE", &mut holding.since), ("UNTIL", &mut holding.until)]
+                                .into_iter()
+                                .zip(dated)
+                        {
+                            *bound = match (*bound, dated) {
+                                (_, false) => None,
+                                (None, true) => Some(today),
+                                (Some(date), true) => {
+                                    let mut day = Day(date);
+                                    let spool = DateSpool::new(
+                                        &mut day,
+                                        1990..=i32::from(today.year()) + 1,
+                                    )
+                                    .show(ui, label);
+                                    self.water.date_spool(&spool);
+                                    Some(day.0)
+                                }
+                            };
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+            });
+        }
+        if let Some(slot) = condemned {
+            let _dropped = self.casebook.holding.remove(slot);
+        }
+        let held = |index: &usize| {
+            self.casebook
+                .holding
+                .iter()
+                .any(|holding| holding.factor == self.ledger.factors[*index].id.as_str())
+        };
+        let stacked = declarable.iter().filter(|index| held(index)).count();
+        let offered: Vec<usize> = declarable
+            .iter()
+            .copied()
+            .filter(|index| !held(index))
+            .collect();
+        if !offered.is_empty() {
+            self.factor_picker(ui, &offered);
+        }
         if stacked > 1 {
             let _stacked = ui.label(chrome::muted(
                 "The effects of several are multiplied; no study tested them together.",
@@ -726,6 +772,73 @@ impl Druggie {
             "No other habit, medicine or condition is accounted for. The LEDGER says what \
              was examined.",
         ));
+    }
+
+    /// A dropdown of the Factors not yet held, searched by name and then by
+    /// definition; choosing one holds it at its first level.
+    fn factor_picker(&mut self, ui: &mut egui::Ui, offered: &[usize]) {
+        let factors = &self.ledger.factors;
+        let mut added = None;
+        let picker = egui::ComboBox::from_id_salt("factor-picker")
+            .selected_text(chrome::TypeRole::Label.text("ADD A FACTOR"))
+            .width(ui.available_width())
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                let search = ui.add(
+                    egui::TextEdit::singleline(&mut self.factor_search)
+                        .hint_text(chrome::muted("SEARCH"))
+                        .desired_width(f32::INFINITY),
+                );
+                search.request_focus();
+                let needle = self.factor_search.trim().to_lowercase();
+                let found = |text: &str| text.to_lowercase().contains(&needle);
+                let matches: Vec<usize> = [true, false]
+                    .into_iter()
+                    .flat_map(|by_name| {
+                        offered.iter().copied().filter(move |&index| {
+                            let factor = &factors[index];
+                            if by_name {
+                                found(&factor.name)
+                            } else {
+                                !found(&factor.name) && found(&factor.glossary)
+                            }
+                        })
+                    })
+                    .collect();
+                if matches.is_empty() {
+                    let _none = ui.label(chrome::muted("NOTHING MATCHES"));
+                }
+                for &index in &matches {
+                    let name = factors[index].name.to_uppercase();
+                    if ui
+                        .selectable_label(false, chrome::TypeRole::Label.text(name))
+                        .clicked()
+                    {
+                        added = Some(index);
+                    }
+                }
+                if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                    added = added.or_else(|| matches.first().copied());
+                }
+                if added.is_some() {
+                    ui.close();
+                }
+            });
+        if picker.response.clicked() {
+            self.water.click(picker.response.rect);
+        }
+        if let Some(index) = added {
+            let factor = &self.ledger.factors[index];
+            if let Some(level) = factor.level.iter().find(|level| level.implied.is_none()) {
+                self.casebook.holding.push(Holding {
+                    factor: factor.id.to_string(),
+                    level: level.id.to_string(),
+                    since: None,
+                    until: None,
+                });
+            }
+            self.factor_search.clear();
+        }
     }
 
     fn intakes(&mut self, ui: &mut egui::Ui, today: Date) {
