@@ -10,8 +10,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use brass_poolrooms::{
     chrome::{
-        self, Checkbox, DateSpool, GregorianDay, LabelSpool, MechanismSize, Monoglyph, NumberInput,
-        Phosphor, Symbol, Toggle,
+        self, Checkbox, DateSpool, Dial, GregorianDay, LabelSpool, MechanismSize, Monoglyph, NumberInput, Phosphor, Symbol, Toggle,
     },
     water::{Domain, Surface, Wetness},
 };
@@ -43,6 +42,8 @@ const CASEBOOK_SETTLE: Duration = Duration::from_millis(800);
 const DRIFT_H: f64 = 0.25;
 /// The least interval between demands for a displaced view.
 const DISPLACED_REFRESH: Duration = Duration::from_millis(120);
+/// The most stations Brass's Dial carries; a longer choice goes on a roller.
+const DIAL_STATIONS: usize = 6;
 /// Intakes the inspector lists, newest first.
 const LISTED: usize = 24;
 
@@ -649,6 +650,7 @@ impl Druggie {
     /// a Factor of several asks which.
     fn factors(&mut self, ui: &mut egui::Ui, today: Date) {
         let declarable = self.declarable();
+        let wet = self.configuration.live().living_water;
         let mut condemned = None;
         for (slot, holding) in self.casebook.holding.iter_mut().enumerate() {
             let Some(factor) = declarable
@@ -696,23 +698,25 @@ impl Druggie {
                             self.water.toggle(&toggle);
                             holding.level = if upper { first } else { second }.id.to_string();
                         } else if levels.len() > 2 {
-                            for level in &levels {
-                                let chosen = level.id.as_str() == holding.level;
-                                let row = ui.add(
-                                    egui::Button::selectable(
-                                        chosen,
-                                        (
-                                            chrome::TypeRole::Label.text(level.name.to_uppercase()),
-                                            egui::Atom::grow(),
-                                        ),
-                                    )
-                                    .min_size(egui::vec2(ui.available_width(), 0.0)),
-                                );
-                                if row.clicked() && !chosen {
-                                    self.water.click(row.rect);
-                                    holding.level = level.id.to_string();
-                                }
+                            let legends: Vec<String> = levels
+                                .iter()
+                                .map(|level| level.name.to_uppercase())
+                                .collect();
+                            let legends: Vec<&str> = legends.iter().map(String::as_str).collect();
+                            let mut chosen = levels
+                                .iter()
+                                .position(|level| level.id.as_str() == holding.level)
+                                .unwrap_or(0);
+                            if legends.len() <= DIAL_STATIONS {
+                                let dial = Dial::new(&mut chosen, &legends).submerged(wet).show(ui);
+                                self.water.dial(&dial);
+                            } else {
+                                let mut spun = Some(chosen);
+                                let spool = LabelSpool::new(&legends, &mut spun).show(ui, "level");
+                                self.water.spool(&spool);
+                                chosen = spun.unwrap_or(chosen);
                             }
+                            holding.level = levels[chosen].id.to_string();
                         }
                         let mut dated = [holding.since.is_some(), holding.until.is_some()];
                         let _ticks = ui.horizontal(|ui| {
