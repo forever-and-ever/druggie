@@ -734,6 +734,7 @@ impl Druggie {
             self.water.click(logged.rect);
             self.log_intake();
         }
+        ui.add_space(6.0);
         let names: Vec<String> = self
             .ledger
             .vehicles
@@ -773,7 +774,28 @@ impl Druggie {
                     .to_uppercase(),
             );
             let open = self.open == Some(entry.key);
-            let summary = plate(ui, &title, open, ui.available_width());
+            // A logged intake is a row of the record, not a plate: flat until
+            // the pointer finds it, struck out by its mark without opening it.
+            let (axed, summary) = ui
+                .horizontal(|ui| {
+                    let axe = Monoglyph::symbol(Symbol::Remove)
+                        .size(MechanismSize::Small)
+                        .show(ui);
+                    self.water.monoglyph(&axe);
+                    let summary = ui.add(
+                        egui::Button::selectable(
+                            open,
+                            (chrome::TypeRole::Label.text(&title), egui::Atom::grow()),
+                        )
+                        .min_size(egui::vec2(ui.available_width(), 0.0)),
+                    );
+                    (axe.clicked(), summary)
+                })
+                .inner;
+            if axed {
+                condemned = Some(index);
+                continue;
+            }
             if summary.clicked() {
                 self.water.click(summary.rect);
                 self.open = (!open).then_some(entry.key);
@@ -835,17 +857,10 @@ impl Druggie {
                         let _noun = ui.label(chrome::muted(vehicle.serving.noun.to_uppercase()));
                     }
                 });
-                let _tail = ui.horizontal(|ui| {
-                    let fed = Checkbox::new(&mut entry.fed, "WITH FOOD")
-                        .size(MechanismSize::Small)
-                        .show(ui);
-                    self.water.checkbox(&fed);
-                    let axe = Monoglyph::symbol(Symbol::Delete).show(ui);
-                    self.water.monoglyph(&axe);
-                    if axe.clicked() {
-                        condemned = Some(index);
-                    }
-                });
+                let fed = Checkbox::new(&mut entry.fed, "WITH FOOD")
+                    .size(MechanismSize::Small)
+                    .show(ui);
+                self.water.checkbox(&fed);
             });
         }
         if let Some(index) = condemned {
