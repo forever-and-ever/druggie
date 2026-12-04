@@ -2,11 +2,13 @@
 //! instrument. Each substance is a Trace, its median bright and its spread a
 //! band; the Reticle reads every Trace at the moment under the pointer.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use brass_poolrooms::chrome;
 use druggie_engine::ensemble::{Budget, Reading};
-use egui::{Align2, Color32, FontFamily, Mesh, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
+use egui::{
+    Align2, Color32, FontFamily, Galley, Mesh, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2,
+};
 use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
@@ -33,10 +35,13 @@ const GRAIN: Color32 = Color32::from_rgb(190, 255, 225);
 /// Square points of tube to one fleck of grain, and the most flecks drawn.
 const GRAIN_SPARSITY: f32 = 640.0;
 const GRAIN_MOST: f32 = 2000.0;
-/// The height of one row of a readout.
-const PITCH: f32 = 16.0;
-/// The rows [`apportion`] takes: a title, the bar, and two of names.
+/// The height of one row of a readout, in sizes of its type.
+const PITCH: f32 = 1.4;
+/// The rows an [`Apportionment`] takes: a title, the bar, and two of names.
 const BUDGET_ROWS: f32 = 4.0;
+/// The side of a share's swatch and the inset of its name, in rows.
+const SWATCH: f32 = 0.5;
+const INSET: f32 = 0.75;
 
 /// The phosphor of a substance, by its ledger position.
 pub const fn phosphor(substance: usize) -> Color32 {
@@ -451,7 +456,10 @@ impl Scope<'_> {
             && let Some(pointer) = response.hover_pos()
             && plot.contains(pointer)
         {
-            self.reticle(&clipped, &frame, samples, &shown, pointer, &font);
+            // The Reticle is read, not glanced at: it is set as large as the
+            // inspector's own readings.
+            let readout = chrome::TypeRole::Label.proportional(ui.style());
+            self.reticle(&clipped, &frame, samples, &shown, pointer, &readout);
         }
         if viewport.displaced().is_some() {
             let shelf = Rect::from_min_max(
@@ -507,7 +515,7 @@ impl Scope<'_> {
         } else if held || response.drag_stopped_by(primary) {
             ui.input(|input| input.pointer.delta())
         } else {
-            egui::Vec2::ZERO
+            Vec2::ZERO
         };
         viewport.pan(self.home, self.limits, -f64::from(drag.x / plot.width()));
         if held {
@@ -704,10 +712,13 @@ impl Scope<'_> {
             [pos2(x, plot.top()), pos2(x, plot.bottom())],
             Stroke::new(1.0, faint(chrome::TEXT, 150)),
         );
+        let pitch = (PITCH * font.size).round();
+        let set =
+            |text: String, colour: Color32| painter.layout_no_wrap(text, font.clone(), colour);
         let mut lines = Vec::new();
         if let Some(at) = frame.window.instant(hour) {
             let instant = at.to_zoned_datetime(self.zone.clone());
-            lines.push((
+            lines.push(set(
                 instant.strftime("%a %H:%M").to_string().to_uppercase(),
                 chrome::TEXT,
             ));
@@ -718,7 +729,7 @@ impl Scope<'_> {
                 (bands[high][level] - bands[low][level]).mul_add(mixing, bands[low][level])
             });
             painter.circle_filled(pos2(x, frame.y(band[2])), 3.5, phosphor(substance));
-            lines.push((
+            lines.push(set(
                 format!(
                     "{} {}",
                     self.traces[substance].0,
@@ -729,15 +740,25 @@ impl Scope<'_> {
         }
         let budget = shown.first().and_then(|&substance| {
             let budget = outlook.budget.as_ref()?[substance].of(self.reading)[at]?;
-            Some((substance, budget))
+            Some(Apportionment::set(
+                painter,
+                font,
+                self.traces[substance].0,
+                budget,
+            ))
         });
         #[expect(
             clippy::cast_precision_loss,
             reason = "a readout has a handful of lines"
         )]
         let rows = lines.len() as f32 + if budget.is_some() { BUDGET_ROWS } else { 0.0 };
-        let height = PITCH * rows + 12.0;
-        let width = 250.0;
+        // The card is as wide as what it says, whatever the size of its type.
+        let inner = lines
+            .iter()
+            .map(|line| line.size().x)
+            .chain(budget.as_ref().map(|budget| budget.width(pitch)))
+            .fold(0.0, f32::max);
+        let (width, height) = (inner + 16.0, pitch * rows + 12.0);
         let corner = pos2(
             if x + 14.0 + width < plot.right() {
                 x + 14.0
@@ -758,19 +779,12 @@ impl Scope<'_> {
             egui::StrokeKind::Inside,
         );
         let mut line = card.min + vec2(8.0, 6.0);
-        for (text, colour) in lines {
-            painter.text(line, Align2::LEFT_TOP, text, font.clone(), colour);
-            line.y += PITCH;
+        for galley in lines {
+            painter.galley(line, galley, chrome::TEXT);
+            line.y += pitch;
         }
-        if let Some((substance, budget)) = budget {
-            apportion(
-                painter,
-                line,
-                width - 16.0,
-                budget,
-                font,
-                self.traces[substance].0,
-            );
+        if let Some(budget) = budget {
+            budget.paint(painter, line, inner, pitch);
         }
     }
 }
@@ -786,55 +800,75 @@ const SHARES: [(&str, Color32); 4] = [
     ("OCCASION", Color32::from_rgb(76, 103, 94)),
 ];
 
-/// What the spread of one Trace is made of, in [`BUDGET_ROWS`] rows from
-/// `corner`: a title, a bar split by share, and every share by name.
-fn apportion(
-    painter: &egui::Painter,
-    corner: Pos2,
-    width: f32,
-    budget: Budget,
-    font: &egui::FontId,
-    trace: &str,
-) {
-    let shares = [
-        budget.evidence,
-        budget.person,
-        budget.product,
-        budget.occasion,
-    ];
-    painter.text(
-        corner,
-        Align2::LEFT_TOP,
-        format!("{trace} RANGE COMES FROM"),
-        font.clone(),
-        LEGEND,
-    );
-    let bar = Rect::from_min_size(corner + vec2(0.0, PITCH + 4.0), vec2(width, PITCH - 8.0));
-    let mut left = bar.left();
-    for (share, (_, tint)) in shares.iter().zip(SHARES) {
-        let span = bar.width() * share;
-        painter.rect_filled(
-            Rect::from_min_size(pos2(left, bar.top()), vec2(span, bar.height())),
-            0.0,
-            tint,
-        );
-        left += span;
+/// What the spread of one Trace is made of, set for a readout in
+/// [`BUDGET_ROWS`] rows: a title, a bar split by share, and every share by
+/// name, two to a row.
+struct Apportionment {
+    title: Arc<Galley>,
+    /// Each share with its name, in the order of [`SHARES`].
+    shares: [(f32, Arc<Galley>); 4],
+}
+
+impl Apportionment {
+    fn set(painter: &egui::Painter, font: &egui::FontId, trace: &str, budget: Budget) -> Self {
+        let set = |text: String| painter.layout_no_wrap(text, font.clone(), LEGEND);
+        let shares = [
+            budget.evidence,
+            budget.person,
+            budget.product,
+            budget.occasion,
+        ];
+        Self {
+            title: set(format!("{trace} RANGE COMES FROM")),
+            shares: std::array::from_fn(|share| {
+                let (name, _) = SHARES[share];
+                let share = shares[share];
+                (share, set(format!("{name} {:.0}%", 100.0 * share)))
+            }),
+        }
     }
-    let cells = [(0.0, 2.0), (0.5, 2.0), (0.0, 3.0), (0.5, 3.0)];
-    for ((share, (name, tint)), (across, down)) in shares.iter().zip(SHARES).zip(cells) {
-        let cell = corner + vec2(across * width, down * PITCH);
-        painter.rect_filled(
-            Rect::from_min_size(cell + vec2(0.0, 3.0), vec2(8.0, 8.0)),
-            0.0,
-            tint,
+
+    /// The least width that holds the title, and two names side by side,
+    /// each in half the width with a row's breadth after it.
+    fn width(&self, pitch: f32) -> f32 {
+        let name = self
+            .shares
+            .iter()
+            .map(|(_, name)| name.size().x)
+            .fold(0.0, f32::max);
+        self.title
+            .size()
+            .x
+            .max(2.0 * (INSET * pitch + name + pitch))
+    }
+
+    fn paint(self, painter: &egui::Painter, corner: Pos2, width: f32, pitch: f32) {
+        painter.galley(corner, self.title, LEGEND);
+        let bar = Rect::from_min_size(
+            corner + vec2(0.0, (1.0 + SWATCH / 2.0) * pitch),
+            vec2(width, SWATCH * pitch),
         );
-        painter.text(
-            cell + vec2(12.0, 0.0),
-            Align2::LEFT_TOP,
-            format!("{name} {:.0}%", 100.0 * share),
-            font.clone(),
-            LEGEND,
-        );
+        let cells = [(0.0, 2.0), (0.5, 2.0), (0.0, 3.0), (0.5, 3.0)];
+        let mut left = bar.left();
+        for (((share, name), (_, tint)), (across, down)) in
+            self.shares.into_iter().zip(SHARES).zip(cells)
+        {
+            let span = bar.width() * share;
+            painter.rect_filled(
+                Rect::from_min_size(pos2(left, bar.top()), vec2(span, bar.height())),
+                0.0,
+                tint,
+            );
+            left += span;
+            let cell = corner + vec2(across * width, down * pitch);
+            let swatch = Vec2::splat(SWATCH * pitch);
+            painter.rect_filled(
+                Rect::from_min_size(cell + vec2(0.0, (name.size().y - swatch.y) / 2.0), swatch),
+                0.0,
+                tint,
+            );
+            painter.galley(cell + vec2(INSET * pitch, 0.0), name, LEGEND);
+        }
     }
 }
 
