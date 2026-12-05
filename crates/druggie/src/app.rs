@@ -10,7 +10,8 @@ use std::{
 use anyhow::{Context as _, Result};
 use brass_poolrooms::{
     chrome::{
-        self, Checkbox, DateSpool, Dial, GregorianDay, LabelSpool, MechanismSize, Monoglyph, NumberInput, Phosphor, Symbol, Toggle,
+        self, Checkbox, DateSpool, Dial, GregorianDay, LabelSpool, MechanismSize, Monoglyph,
+        NumberInput, Phosphor, Symbol, Toggle,
     },
     water::{Domain, Surface, Wetness},
 };
@@ -27,7 +28,7 @@ use jiff::{Timestamp, civil::Date, tz::TimeZone};
 
 use crate::{
     application_paths::{self, DruggiePaths as _},
-    casebook::{Casebook, Holding, Sex, Window},
+    casebook::{Casebook, Holding, Presence, Sex, Window},
     commands::{self, Edict},
     configuration::{AHEAD, BACK, Configuration},
     dossier::{self, Digest},
@@ -128,12 +129,15 @@ pub struct Druggie {
     fault: Option<String>,
     mode: Mode,
     reading: Reading,
-    /// Per substance, whether its Trace is drawn.
-    shown: Vec<bool>,
+    /// Per substance, whether the user has asked for its Trace drawn or not.
+    shown: Vec<Option<bool>>,
     /// The key of the intake whose editor is open.
     open: Option<u64>,
     /// What the user has typed to find a Factor to add.
     factor_search: String,
+    /// Per substance, whether logged intakes put it in the body; an Absent
+    /// substance is neither read out nor drawn.
+    census: Vec<Presence>,
     configuration: ConfigurationLedger<Configuration>,
     panels: PanelNavigator,
     guide: CommandGuide,
@@ -217,11 +221,10 @@ impl Druggie {
             Wetness::Dry
         };
         let mut app = Self {
-            shown: (0..model.substances())
-                .map(|substance| substance < 2)
-                .collect(),
+            shown: vec![None; model.substances()],
             open: None,
             factor_search: String::new(),
+            census: Vec::new(),
             ledger,
             model,
             digest,
@@ -275,6 +278,9 @@ impl Druggie {
         self.home = Self::home_window(self.configuration.live(), Timestamp::now());
         let (case, strays) = self.casebook.case(&self.ledger, self.home, &self.zone);
         self.strays = strays;
+        self.census = self
+            .casebook
+            .census(&self.ledger, |route| self.digest.share(route));
         self.oracle.ask(Demand {
             serial: self.serial,
             window: self.home,
@@ -476,8 +482,8 @@ impl Druggie {
                     .ledger
                     .substances
                     .iter()
-                    .zip(&self.shown)
-                    .map(|(substance, shown)| (substance.abbreviation.as_str(), *shown))
+                    .enumerate()
+                    .map(|(index, substance)| (substance.abbreviation.as_str(), self.drawn(index)))
                     .collect();
                 let now = Timestamp::now();
                 Scope {
@@ -580,7 +586,13 @@ impl Druggie {
             .iter()
             .position(|hour| *hour >= now_h)
             .unwrap_or(outlook.grid.len().saturating_sub(1));
-        for (substance, entry) in self.ledger.substances.iter().enumerate() {
+        let present = self
+            .ledger
+            .substances
+            .iter()
+            .enumerate()
+            .filter(|(substance, _)| self.census[*substance] != Presence::Absent);
+        for (substance, entry) in present {
             let band = outlook.bands[substance].of(self.reading)[at];
             let reading = datum(
                 ui,
@@ -999,19 +1011,35 @@ impl Druggie {
             Reading::Concentration
         };
         for (substance, entry) in self.ledger.substances.iter().enumerate() {
+            if self.census[substance] == Presence::Absent {
+                continue;
+            }
+            let was = self.drawn(substance);
             let _row = ui.horizontal(|ui| {
                 let (swatch, _) =
                     ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                 ui.painter()
                     .rect_filled(swatch, 1.0, Phosphor::sweep(substance).ink());
                 let label = entry.name.to_uppercase();
-                let tick = Checkbox::new(&mut self.shown[substance], &label)
+                let mut drawn = was;
+                let tick = Checkbox::new(&mut drawn, &label)
                     .size(MechanismSize::Small)
                     .show(ui);
                 self.water.checkbox(&tick);
+                if drawn != was {
+                    self.shown[substance] = Some(drawn);
+                }
                 let _card = glossary(tick.into_response(), &entry.name, &entry.glossary);
             });
         }
+    }
+
+    /// Whether a substance's Trace is drawn: as the user last set it, else
+    /// as its Presence suggests.
+    fn drawn(&self, substance: usize) -> bool {
+        let presence = self.census[substance];
+        presence != Presence::Absent
+            && self.shown[substance].unwrap_or(presence == Presence::Prominent)
     }
 
     fn command_guide(&mut self, ctx: &egui::Context) {

@@ -9,7 +9,7 @@ use std::{fs, path::Path};
 use anyhow::{Context as _, Result};
 use druggie_engine::{
     ensemble::{Case, Draught},
-    ledger::{self, Implication, Ledger, Name},
+    ledger::{self, Implication, Ledger, Name, Route},
     model::Episode,
 };
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -85,6 +85,18 @@ pub struct Casebook {
     pub holding: Vec<Holding>,
     #[serde(default)]
     pub intake: Vec<Entry>,
+}
+
+/// Whether logged intakes put a substance in the body, and whether its Trace
+/// is drawn unless the user says otherwise.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Presence {
+    /// Nothing logged carries it or forms it.
+    Absent,
+    /// Formed, but not as the main fate of anything an intake carries.
+    Minor,
+    /// Carried by an intake, or what such a substance mostly becomes.
+    Prominent,
 }
 
 /// A span of time on an absolute clock, from an offset of its anchor.
@@ -207,6 +219,60 @@ impl Casebook {
     /// year tells.
     pub fn age(&self, today: Date) -> f64 {
         f64::from(today.year() - self.subject.born)
+    }
+
+    /// Per substance, in ledger order, its Presence given every logged intake.
+    /// `share` gives a route's typical share of its source's clearance.
+    pub fn census(&self, ledger: &Ledger, share: impl Fn(usize) -> f64) -> Vec<Presence> {
+        let mut census = vec![Presence::Absent; ledger.substances.len()];
+        let carried = self
+            .intake
+            .iter()
+            .filter_map(|entry| ledger.vehicles.get(&Name::new(&entry.vehicle)))
+            .flat_map(|vehicle| &vehicle.content)
+            .filter_map(|content| ledger.substances.position(&content.substance));
+        for substance in carried {
+            census[substance] = Presence::Prominent;
+        }
+        let ends = |route: &Route| {
+            let source = ledger.substances.position(&route.source);
+            let product = route
+                .product
+                .as_ref()
+                .and_then(|product| ledger.substances.position(product));
+            (source, product)
+        };
+        // What a carried substance mostly becomes is prominent too.
+        let mains: Vec<usize> = (0..census.len())
+            .filter(|&substance| census[substance] == Presence::Prominent)
+            .filter_map(|substance| {
+                ledger
+                    .routes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, route)| ends(route).0 == Some(substance))
+                    .max_by(|(a, _), (b, _)| share(*a).total_cmp(&share(*b)))
+                    .and_then(|(_, route)| ends(route).1)
+            })
+            .collect();
+        for product in mains {
+            census[product] = Presence::Prominent;
+        }
+        // Routes may chain, and need not be listed source before product.
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for route in &ledger.routes {
+                if let (Some(source), Some(product)) = ends(route)
+                    && census[source] != Presence::Absent
+                    && census[product] == Presence::Absent
+                {
+                    census[product] = Presence::Minor;
+                    grew = true;
+                }
+            }
+        }
+        census
     }
 
     /// The case the engine runs for `window`, and every stray name met.

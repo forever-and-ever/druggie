@@ -80,6 +80,11 @@ pub struct Digest {
 }
 
 impl Digest {
+    /// The posterior median of a route's share of its source's clearance.
+    pub fn share(&self, route: usize) -> f64 {
+        self.share[route].median
+    }
+
     pub fn forge(model: &Model, posterior: &Posterior) -> Self {
         let populations: Vec<Population<f64>> = (0..posterior.len())
             .map(|draw| {
