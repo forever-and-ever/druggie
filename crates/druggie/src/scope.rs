@@ -4,7 +4,7 @@
 
 use std::{ops::Range, sync::Arc};
 
-use brass_poolrooms::chrome::{Pen, Phosphor, Screen, Trace, Tube, TypeRole, Weight};
+use brass_poolrooms::chrome::{Pen, Phosphor, Screen, Sweep, Tube, TypeRole, Weight};
 use druggie_engine::ensemble::{Budget, Reading};
 use egui::{Align2, Galley, Pos2, Rect, Sense, Vec2, pos2, vec2};
 use jiff::{Timestamp, tz::TimeZone};
@@ -519,8 +519,8 @@ impl Scope<'_> {
                 .collect()
         };
         let [outer_low, inner_low, median, inner_high, outer_high] = [0, 1, 2, 3, 4].map(curve);
-        screen.trace(&Trace {
-            phosphor: Phosphor::trace(substance),
+        screen.sweep(&Sweep {
+            phosphor: Phosphor::sweep(substance),
             intensity,
             line: &median,
             inner: Some([&inner_low, &inner_high]),
@@ -573,7 +573,7 @@ impl Scope<'_> {
             let band = std::array::from_fn(|level| {
                 (bands[high][level] - bands[low][level]).mul_add(mixing, bands[low][level])
             });
-            let phosphor = Phosphor::trace(substance);
+            let phosphor = Phosphor::sweep(substance);
             screen.bead(pos2(x, frame.y(band[2])), phosphor);
             lines.push(screen.letter(
                 format!(
