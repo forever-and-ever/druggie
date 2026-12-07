@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result};
 use brass_poolrooms::{
     chrome::{
         self, Checkbox, DateSpool, GregorianDay, LabelSpool, MechanismSize, Monoglyph, NumberInput,
-        Symbol,
+        Phosphor, Symbol,
     },
     water::{Domain, Surface, Wetness},
 };
@@ -585,7 +585,7 @@ impl Druggie {
                 ui,
                 &entry.name.to_uppercase(),
                 scope::written(band, self.reading),
-                scope::phosphor(substance),
+                Phosphor::trace(substance).ink(),
             );
             let _card = glossary(
                 reading,
@@ -999,7 +999,7 @@ impl Druggie {
                 let (swatch, _) =
                     ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                 ui.painter()
-                    .rect_filled(swatch, 1.0, scope::phosphor(substance));
+                    .rect_filled(swatch, 1.0, Phosphor::trace(substance).ink());
                 let label = entry.name.to_uppercase();
                 let tick = Checkbox::new(&mut self.shown[substance], &label)
                     .size(MechanismSize::Small)
