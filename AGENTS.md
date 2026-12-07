@@ -16,7 +16,7 @@ druggie: Bayesian calculator of what remains in the body after an intake; caffei
 - Commit ledger and posterior together; seal binds them
 - Kinetics, model or likelihood change that alters what a posterior means: raise `SYNTHESIS` in `crates/druggie-engine/src/ledger.rs`
 - `references/` is gitignored evidence corpus under $ad-fontes; never commit papers
-- New UI primitive: flag to owner before building; Scope, Trace, Reticle stay local until Brass adopts them
+- New UI primitive: flag to owner before building
 
 ## routes
 - Changing model, likelihood or sampler → `docs/model.md`

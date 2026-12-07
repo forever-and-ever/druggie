@@ -4,11 +4,9 @@
 
 use std::{ops::Range, sync::Arc};
 
-use brass_poolrooms::chrome;
+use brass_poolrooms::chrome::{Pen, Phosphor, Screen, Trace, Tube, TypeRole, Weight};
 use druggie_engine::ensemble::{Budget, Reading};
-use egui::{
-    Align2, Color32, FontFamily, Galley, Mesh, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2,
-};
+use egui::{Align2, Galley, Pos2, Rect, Sense, Vec2, pos2, vec2};
 use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
@@ -16,25 +14,6 @@ use crate::{
     outlook::Outlook,
 };
 
-/// The phosphors, one per substance in ledger order. Every pair stays apart
-/// to an eye without red cones or without green: no closer than 0.13 in
-/// Oklab under Machado's simulation of protanopia and of deuteranopia. A new
-/// phosphor keeps that distance from the rest.
-const PHOSPHORS: [Color32; 4] = [
-    Color32::from_rgb(255, 186, 73),
-    Color32::from_rgb(96, 255, 198),
-    Color32::from_rgb(255, 102, 140),
-    Color32::from_rgb(120, 196, 255),
-];
-const TUBE: Color32 = Color32::from_rgb(5, 11, 11);
-const GRATICULE: Color32 = Color32::from_rgb(64, 110, 100);
-const LEGEND: Color32 = Color32::from_rgb(118, 184, 162);
-const SCANLINE: Color32 = Color32::from_black_alpha(44);
-const RIM: Color32 = Color32::from_black_alpha(84);
-const GRAIN: Color32 = Color32::from_rgb(190, 255, 225);
-/// Square points of tube to one fleck of grain, and the most flecks drawn.
-const GRAIN_SPARSITY: f32 = 640.0;
-const GRAIN_MOST: f32 = 2000.0;
 /// The height of one row of a readout, in sizes of its type.
 const PITCH: f32 = 1.4;
 /// The rows an [`Apportionment`] takes: a title, the bar, and two of names.
@@ -42,86 +21,6 @@ const BUDGET_ROWS: f32 = 4.0;
 /// The side of a share's swatch and the inset of its name, in rows.
 const SWATCH: f32 = 0.5;
 const INSET: f32 = 0.75;
-
-/// The phosphor of a substance, by its ledger position.
-pub const fn phosphor(substance: usize) -> Color32 {
-    PHOSPHORS[substance % PHOSPHORS.len()]
-}
-
-fn faint(colour: Color32, alpha: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), alpha)
-}
-
-/// A well-mixed word from `seed`: the finaliser of Steele, Lea and Flood's
-/// `SplitMix64`.
-const fn scatter(seed: u64) -> u64 {
-    let mut word = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    word = (word ^ (word >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    word = (word ^ (word >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    word ^ (word >> 31)
-}
-
-/// The glass over what the phosphor drew: a rim that falls into shadow, a
-/// dark line on every third row of device pixels, and a still grain that
-/// reshuffles whenever the picture is redrawn from new numbers.
-fn glass(painter: &egui::Painter, tube: Rect, pixels_per_point: f32, picture: u64) {
-    let mut mesh = Mesh::default();
-    let core = tube.shrink(0.3 * tube.width().min(tube.height()));
-    for (corners, colour) in [(tube, RIM), (core, Color32::TRANSPARENT)] {
-        for corner in [
-            corners.left_top(),
-            corners.right_top(),
-            corners.right_bottom(),
-            corners.left_bottom(),
-        ] {
-            mesh.colored_vertex(corner, colour);
-        }
-    }
-    for side in 0..4 {
-        let next = (side + 1) % 4;
-        mesh.add_triangle(side, next, 4 + side);
-        mesh.add_triangle(next, 4 + next, 4 + side);
-    }
-
-    let pixel = pixels_per_point.recip();
-    let pitch = (3.0 * pixels_per_point).round().max(3.0) * pixel;
-    let thickness = pixels_per_point.round().max(1.0) * pixel;
-    let mut row = (tube.top() * pixels_per_point).ceil() * pixel;
-    while row + thickness <= tube.bottom() {
-        mesh.add_colored_rect(
-            Rect::from_min_max(pos2(tube.left(), row), pos2(tube.right(), row + thickness)),
-            SCANLINE,
-        );
-        row += pitch;
-    }
-
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a fleck count is a small positive whole number"
-    )]
-    let flecks = (tube.area() / GRAIN_SPARSITY).min(GRAIN_MOST) as u64;
-    for fleck in 0..flecks {
-        let word = scatter(picture.wrapping_mul(0x0001_0000_0001).wrapping_add(fleck));
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "each sixteen bits of the word is taken as one fraction"
-        )]
-        let [across, down, glow] =
-            [0, 16, 32].map(|shift| f32::from((word >> shift) as u16) / 65_536.0);
-        mesh.add_colored_rect(
-            Rect::from_min_size(
-                pos2(
-                    tube.left() + across * tube.width(),
-                    tube.top() + down * tube.height(),
-                ),
-                vec2(thickness, thickness),
-            ),
-            GRAIN.gamma_multiply(0.03 + 0.11 * glow),
-        );
-    }
-    painter.add(Shape::mesh(mesh));
-}
 
 /// The unit a reading is written in.
 const fn unit(reading: Reading) -> &'static str {
@@ -341,17 +240,9 @@ impl Scope<'_> {
     ) {
         let arena = ui.available_rect_before_wrap();
         let _arena = ui.allocate_rect(arena, Sense::hover());
-        let painter = ui.painter_at(arena);
-        painter.rect_filled(arena, 2.0, TUBE);
-        painter.rect_stroke(
-            arena,
-            2.0,
-            Stroke::new(1.0, chrome::EDGE_STRONG),
-            egui::StrokeKind::Inside,
-        );
-        let font = chrome::spatial_font(ui.ctx(), 11.0, FontFamily::Proportional);
         let plot = Rect::from_min_max(arena.min + vec2(58.0, 14.0), arena.max - vec2(16.0, 30.0));
         if !plot.is_positive() {
+            Tube::new(0).show(ui, arena, |_| {});
             return;
         }
         let response = ui.interact(plot, ui.id().with("scope-plot"), Sense::click_and_drag());
@@ -394,73 +285,76 @@ impl Scope<'_> {
             ceiling: (peak.max(floor) * 1.08 / step).ceil() * step,
         };
 
-        self.graticule(&painter, &frame, step, &font);
-        let clipped = painter.with_clip_rect(plot);
-        if let Some(samples) = &samples {
-            for &substance in &shown {
-                self.trace(&clipped, &frame, samples, substance);
-            }
-        } else if outlook.is_none() {
-            painter.text(
-                plot.center(),
-                Align2::CENTER_CENTER,
-                "ESTIMATING",
-                font.clone(),
-                LEGEND,
-            );
-        }
-        for entry in self.intakes {
-            let x = frame.x(window.hours(entry.at));
-            if plot.x_range().contains(x) {
-                let base = pos2(x, plot.bottom());
-                clipped.add(Shape::convex_polygon(
-                    vec![
-                        base + vec2(-4.0, 0.0),
-                        base + vec2(4.0, 0.0),
-                        base + vec2(0.0, -8.0),
-                    ],
-                    PHOSPHORS[0],
-                    Stroke::NONE,
-                ));
-            }
-        }
-        let now = frame.x(window.hours(self.now));
-        if plot.x_range().contains(now) {
-            clipped.extend(Shape::dashed_line(
-                &[pos2(now, plot.top()), pos2(now, plot.bottom())],
-                Stroke::new(1.0, chrome::TEXT),
-                6.0,
-                4.0,
-            ));
-            let (x, align) = if now + 36.0 <= plot.right() {
-                (now + 4.0, Align2::LEFT_TOP)
-            } else {
-                (now - 4.0, Align2::RIGHT_TOP)
-            };
-            painter.text(
-                pos2(x, plot.top()),
-                align,
-                "NOW",
-                font.clone(),
-                chrome::TEXT,
-            );
-        }
         let picture = outlook.map_or(0, |outlook| {
             outlook.serial
                 ^ (outlook.twins as u64).rotate_left(32)
                 ^ u64::from(outlook.budget.is_some())
         });
-        glass(&painter, arena, ui.ctx().pixels_per_point(), picture);
-        if let Some(samples) = &samples
-            && !response.dragged()
-            && let Some(pointer) = response.hover_pos()
-            && plot.contains(pointer)
-        {
-            // The Reticle is read, not glanced at: it is set as large as the
-            // inspector's own readings.
-            let readout = chrome::TypeRole::Label.proportional(ui.style());
-            self.reticle(&clipped, &frame, samples, &shown, pointer, &readout);
-        }
+        Tube::new(picture).show(ui, arena, |screen| {
+            self.graticule(screen, &frame, step);
+            if outlook.is_none() {
+                screen.write(
+                    plot.center(),
+                    Align2::CENTER_CENTER,
+                    "ESTIMATING",
+                    TypeRole::Annotation,
+                    Pen::new(Phosphor::Legend, Weight::Bright),
+                );
+            }
+            screen.clip(plot);
+            if let Some(samples) = &samples {
+                for &substance in &shown {
+                    self.trace(screen, &frame, samples, substance);
+                }
+            }
+            for entry in self.intakes {
+                let x = frame.x(window.hours(entry.at));
+                if plot.x_range().contains(x) {
+                    let base = pos2(x, plot.bottom());
+                    screen.flood(
+                        vec![
+                            base + vec2(-4.0, 0.0),
+                            base + vec2(4.0, 0.0),
+                            base + vec2(0.0, -8.0),
+                        ],
+                        Phosphor::Amber,
+                        1.0,
+                    );
+                }
+            }
+            let now = frame.x(window.hours(self.now));
+            if plot.x_range().contains(now) {
+                screen.dashed(
+                    &[pos2(now, plot.top()), pos2(now, plot.bottom())],
+                    Pen::new(Phosphor::Pale, Weight::Faint).intensity(2.2),
+                    6.0,
+                    4.0,
+                );
+                let (x, align) = if now + 36.0 <= plot.right() {
+                    (now + 4.0, Align2::LEFT_TOP)
+                } else {
+                    (now - 4.0, Align2::RIGHT_TOP)
+                };
+                screen.unclip();
+                screen.write(
+                    pos2(x, plot.top()),
+                    align,
+                    "NOW",
+                    TypeRole::Annotation,
+                    Pen::new(Phosphor::Pale, Weight::Bright),
+                );
+            }
+            if let Some(samples) = &samples
+                && !response.dragged()
+                && let Some(pointer) = response.hover_pos()
+                && plot.contains(pointer)
+            {
+                screen.clip(plot);
+                // Match the inspector's readings.
+                let pitch = (PITCH * TypeRole::Label.proportional(ui.style()).size).round();
+                self.reticle(screen, &frame, samples, &shown, pointer, pitch);
+            }
+        });
         if viewport.displaced().is_some() {
             let shelf = Rect::from_min_max(
                 plot.left_top() + vec2(8.0, 18.0),
@@ -525,42 +419,35 @@ impl Scope<'_> {
         }
     }
 
-    fn graticule(&self, painter: &egui::Painter, frame: &Frame, step: f32, font: &egui::FontId) {
+    fn graticule(&self, screen: &mut Screen<'_>, frame: &Frame, step: f32) {
         let plot = frame.plot;
-        let dashed = |from: Pos2, to: Pos2| {
-            painter.extend(Shape::dashed_line(
-                &[from, to],
-                Stroke::new(1.0, faint(GRATICULE, 150)),
-                2.0,
-                5.0,
-            ));
-        };
+        let legend = Pen::new(Phosphor::Legend, Weight::Bright);
         let mut level = 0.0;
         while level <= frame.ceiling {
             let y = frame.y(level);
-            dashed(pos2(plot.left(), y), pos2(plot.right(), y));
-            painter.text(
+            screen.ruling(pos2(plot.left(), y), pos2(plot.right(), y));
+            screen.write(
                 pos2(plot.left() - 8.0, y),
                 Align2::RIGHT_CENTER,
                 match self.reading {
                     Reading::Amount => format!("{level:.0}"),
                     Reading::Concentration => format!("{level:.1}"),
                 },
-                font.clone(),
-                LEGEND,
+                TypeRole::Annotation,
+                legend,
             );
             level += step;
         }
-        painter.text(
+        screen.write(
             pos2(plot.left() - 8.0, plot.top() - 12.0),
             Align2::RIGHT_CENTER,
             unit(self.reading),
-            font.clone(),
-            LEGEND,
+            TypeRole::Annotation,
+            legend,
         );
         let window = frame.window;
-        let label_width = painter
-            .layout_no_wrap("WED 00:00".into(), font.clone(), LEGEND)
+        let label_width = screen
+            .letter("WED 00:00", TypeRole::Annotation, legend)
             .size()
             .x;
         let minimum = 3600.0 * window.span_h * f64::from((label_width + 18.0) / plot.width());
@@ -583,7 +470,7 @@ impl Scope<'_> {
         while tick <= window.right_h().mul_add(3600.0, phase) {
             let hour = (tick - phase) / 3600.0;
             let x = frame.x(hour);
-            dashed(pos2(x, plot.top()), pos2(x, plot.bottom()));
+            screen.ruling(pos2(x, plot.top()), pos2(x, plot.bottom()));
             if let Ok(instant) = zoned_tick(tick) {
                 let date = instant.date();
                 let label = if prior == Some(date) {
@@ -592,44 +479,32 @@ impl Scope<'_> {
                     instant.strftime("%a %H:%M").to_string().to_uppercase()
                 };
                 prior = Some(date);
-                let galley = painter.layout_no_wrap(label, font.clone(), LEGEND);
+                let galley = screen.letter(label, TypeRole::Annotation, legend);
                 let half = galley.size().x / 2.0;
-                let edge = painter.clip_rect();
+                let edge = screen.rect();
                 let x = (x - half)
                     .min(edge.right() - 2.0 * half - 2.0)
                     .max(edge.left());
-                painter.galley(pos2(x, plot.bottom() + 8.0), galley, LEGEND);
+                screen.place(pos2(x, plot.bottom() + 8.0), galley);
             }
             tick += every;
         }
-        painter.rect_stroke(
-            plot,
-            0.0,
-            Stroke::new(1.0, faint(GRATICULE, 210)),
-            egui::StrokeKind::Inside,
-        );
+        screen.border(plot);
     }
 
     fn trace(
         &self,
-        painter: &egui::Painter,
+        screen: &mut Screen<'_>,
         frame: &Frame,
         samples: &Samples<'_>,
         substance: usize,
     ) {
         let outlook = samples.outlook;
-        let colour = phosphor(substance);
-        let dim = if outlook.serial == self.serial {
+        let intensity = if outlook.serial == self.serial {
             1.0
         } else {
             0.45
         };
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "an alpha scaled by a factor in the unit interval stays a byte"
-        )]
-        let lit = |alpha: u8| faint(colour, (f32::from(alpha) * dim) as u8);
         let bands = outlook.bands[substance].of(self.reading);
         let curve = |level: usize| -> Vec<Pos2> {
             samples
@@ -643,49 +518,24 @@ impl Scope<'_> {
                 })
                 .collect()
         };
-        let ribbon = |lower: &[Pos2], upper: &[Pos2], alpha: u8| {
-            let mut mesh = Mesh::default();
-            for (low, high) in lower.iter().zip(upper) {
-                mesh.colored_vertex(*low, lit(alpha));
-                mesh.colored_vertex(*high, lit(alpha));
-            }
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a ribbon has a few thousand vertices"
-            )]
-            for pair in 0..lower.len().saturating_sub(1) as u32 {
-                let corner = 2 * pair;
-                mesh.add_triangle(corner, corner + 1, corner + 2);
-                mesh.add_triangle(corner + 1, corner + 3, corner + 2);
-            }
-            painter.add(Shape::mesh(mesh));
-        };
         let [outer_low, inner_low, median, inner_high, outer_high] = [0, 1, 2, 3, 4].map(curve);
-        ribbon(&outer_low, &outer_high, 16);
-        ribbon(&inner_low, &inner_high, 30);
-        for edge in [&outer_low, &outer_high] {
-            painter.extend(Shape::dashed_line(
-                edge,
-                Stroke::new(1.0, lit(120)),
-                5.0,
-                4.0,
-            ));
-        }
-        // The median is stroked three times, widest and faintest first: the
-        // bloom of a bright line on a tube.
-        for (width, alpha) in [(7.0, 18), (3.5, 60), (1.6, 255)] {
-            painter.add(Shape::line(median.clone(), Stroke::new(width, lit(alpha))));
-        }
+        screen.trace(&Trace {
+            phosphor: Phosphor::trace(substance),
+            intensity,
+            line: &median,
+            inner: Some([&inner_low, &inner_high]),
+            outer: Some([&outer_low, &outer_high]),
+        });
     }
 
     fn reticle(
         &self,
-        painter: &egui::Painter,
+        screen: &mut Screen<'_>,
         frame: &Frame,
         samples: &Samples<'_>,
         shown: &[usize],
         pointer: Pos2,
-        font: &egui::FontId,
+        pitch: f32,
     ) {
         let plot = frame.plot;
         let hour = frame.hours(pointer.x);
@@ -708,19 +558,14 @@ impl Scope<'_> {
         let mixing = ((on_grid - grid[low]) / (grid[high] - grid[low])) as f32;
         let at = if mixing < 0.5 { low } else { high };
         let x = pointer.x;
-        painter.line_segment(
-            [pos2(x, plot.top()), pos2(x, plot.bottom())],
-            Stroke::new(1.0, faint(chrome::TEXT, 150)),
-        );
-        let pitch = (PITCH * font.size).round();
-        let set =
-            |text: String, colour: Color32| painter.layout_no_wrap(text, font.clone(), colour);
+        screen.hairline(x, plot);
         let mut lines = Vec::new();
         if let Some(at) = frame.window.instant(hour) {
             let instant = at.to_zoned_datetime(self.zone.clone());
-            lines.push(set(
+            lines.push(screen.letter(
                 instant.strftime("%a %H:%M").to_string().to_uppercase(),
-                chrome::TEXT,
+                TypeRole::Label,
+                Pen::new(Phosphor::Pale, Weight::Bright),
             ));
         }
         for &substance in shown {
@@ -728,24 +573,21 @@ impl Scope<'_> {
             let band = std::array::from_fn(|level| {
                 (bands[high][level] - bands[low][level]).mul_add(mixing, bands[low][level])
             });
-            painter.circle_filled(pos2(x, frame.y(band[2])), 3.5, phosphor(substance));
-            lines.push(set(
+            let phosphor = Phosphor::trace(substance);
+            screen.bead(pos2(x, frame.y(band[2])), phosphor);
+            lines.push(screen.letter(
                 format!(
                     "{} {}",
                     self.traces[substance].0,
                     written(band, self.reading)
                 ),
-                phosphor(substance),
+                TypeRole::Label,
+                Pen::new(phosphor, Weight::Bright),
             ));
         }
         let budget = shown.first().and_then(|&substance| {
             let budget = outlook.budget.as_ref()?[substance].of(self.reading)[at]?;
-            Some(Apportionment::set(
-                painter,
-                font,
-                self.traces[substance].0,
-                budget,
-            ))
+            Some(Apportionment::set(screen, self.traces[substance].0, budget))
         });
         #[expect(
             clippy::cast_precision_loss,
@@ -758,46 +600,24 @@ impl Scope<'_> {
             .map(|line| line.size().x)
             .chain(budget.as_ref().map(|budget| budget.width(pitch)))
             .fold(0.0, f32::max);
-        let (width, height) = (inner + 16.0, pitch * rows + 12.0);
-        let corner = pos2(
-            if x + 14.0 + width < plot.right() {
-                x + 14.0
-            } else {
-                x - 14.0 - width
-            },
-            // Not a clamp: a plot shorter than the card keeps the card's top.
-            (pointer.y - height / 2.0)
-                .min(plot.bottom() - height - 4.0)
-                .max(plot.top() + 4.0),
-        );
-        let card = Rect::from_min_size(corner, vec2(width, height));
-        painter.rect_filled(card, 2.0, faint(TUBE, 235));
-        painter.rect_stroke(
-            card,
-            2.0,
-            Stroke::new(1.0, faint(GRATICULE, 200)),
-            egui::StrokeKind::Inside,
-        );
-        let mut line = card.min + vec2(8.0, 6.0);
+        let mut line = screen.card(x, pointer.y, plot, vec2(inner, pitch * rows));
         for galley in lines {
-            painter.galley(line, galley, chrome::TEXT);
+            screen.place(line, galley);
             line.y += pitch;
         }
         if let Some(budget) = budget {
-            budget.paint(painter, line, inner, pitch);
+            budget.paint(screen, line, inner, pitch);
         }
     }
 }
 
-/// The names and tints of a budget's four shares, in the order they stack:
-/// from what holds of everyone to what holds of one day. The tints are one
-/// hue at four lightnesses, so that no share wears a phosphor and their
-/// order needs no colour vision.
-const SHARES: [(&str, Color32); 4] = [
-    ("EVIDENCE", Color32::from_rgb(213, 243, 232)),
-    ("YOU", Color32::from_rgb(165, 194, 183)),
-    ("PRODUCT", Color32::from_rgb(119, 147, 137)),
-    ("OCCASION", Color32::from_rgb(76, 103, 94)),
+/// The names and densities of a budget's shares, from what holds of
+/// everyone to what holds of one day. Lightness orders them without hue.
+const SHARES: [(&str, f32); 4] = [
+    ("EVIDENCE", 0.85),
+    ("YOU", 0.62),
+    ("PRODUCT", 0.42),
+    ("OCCASION", 0.26),
 ];
 
 /// What the spread of one Trace is made of, set for a readout in
@@ -810,8 +630,14 @@ struct Apportionment {
 }
 
 impl Apportionment {
-    fn set(painter: &egui::Painter, font: &egui::FontId, trace: &str, budget: Budget) -> Self {
-        let set = |text: String| painter.layout_no_wrap(text, font.clone(), LEGEND);
+    fn set(screen: &Screen<'_>, trace: &str, budget: Budget) -> Self {
+        let set = |text: String| {
+            screen.letter(
+                text,
+                TypeRole::Label,
+                Pen::new(Phosphor::Legend, Weight::Bright),
+            )
+        };
         let shares = [
             budget.evidence,
             budget.person,
@@ -842,32 +668,39 @@ impl Apportionment {
             .max(2.0 * (INSET * pitch + name + pitch))
     }
 
-    fn paint(self, painter: &egui::Painter, corner: Pos2, width: f32, pitch: f32) {
-        painter.galley(corner, self.title, LEGEND);
+    fn paint(self, screen: &mut Screen<'_>, corner: Pos2, width: f32, pitch: f32) {
+        screen.place(corner, self.title);
         let bar = Rect::from_min_size(
             corner + vec2(0.0, (1.0 + SWATCH / 2.0) * pitch),
             vec2(width, SWATCH * pitch),
         );
         let cells = [(0.0, 2.0), (0.5, 2.0), (0.0, 3.0), (0.5, 3.0)];
         let mut left = bar.left();
-        for (((share, name), (_, tint)), (across, down)) in
+        for (((share, name), (_, density)), (across, down)) in
             self.shares.into_iter().zip(SHARES).zip(cells)
         {
             let span = bar.width() * share;
-            painter.rect_filled(
-                Rect::from_min_size(pos2(left, bar.top()), vec2(span, bar.height())),
-                0.0,
-                tint,
-            );
+            let slice = Rect::from_min_size(pos2(left, bar.top()), vec2(span, bar.height()));
             left += span;
             let cell = corner + vec2(across * width, down * pitch);
-            let swatch = Vec2::splat(SWATCH * pitch);
-            painter.rect_filled(
-                Rect::from_min_size(cell + vec2(0.0, (name.size().y - swatch.y) / 2.0), swatch),
-                0.0,
-                tint,
+            let side = SWATCH * pitch;
+            let swatch = Rect::from_min_size(
+                cell + vec2(0.0, (name.size().y - side) / 2.0),
+                Vec2::splat(side),
             );
-            painter.galley(cell + vec2(INSET * pitch, 0.0), name, LEGEND);
+            for rect in [slice, swatch] {
+                screen.flood(
+                    vec![
+                        rect.left_top(),
+                        rect.right_top(),
+                        rect.right_bottom(),
+                        rect.left_bottom(),
+                    ],
+                    Phosphor::Legend,
+                    density,
+                );
+            }
+            screen.place(cell + vec2(INSET * pitch, 0.0), name);
         }
     }
 }
