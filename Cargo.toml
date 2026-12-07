@@ -21,7 +21,7 @@ brass_poolrooms = "0.16.3"
 druggie-contract = { path = "crates/druggie-contract", version = "0.1.0" }
 druggie-engine = { path = "crates/druggie-engine", version = "0.1.0" }
 egui = { version = "=0.36.1", default-features = false }
-eternalist-apps = "0.14.0"
+eternalist-apps = "0.16.0"
 jiff = { version = "1.0.2", features = ["serde"] }
 nuts-rs = { version = "0.19.1", default-features = false }
 proptest = "1.11.0"
