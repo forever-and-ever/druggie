@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result};
 use brass_poolrooms::{
     chrome::{
         self, Checkbox, DateSpool, GregorianDay, LabelSpool, MechanismSize, Monoglyph, NumberInput,
-        Phosphor, Symbol,
+        Phosphor, Symbol, Toggle,
     },
     water::{Domain, Surface, Wetness},
 };
@@ -600,14 +600,10 @@ impl Druggie {
 
     fn subject(&mut self, ui: &mut egui::Ui, today: Date) {
         let subject = &mut self.casebook.subject;
-        let mut sex = Some(usize::from(subject.sex == Sex::Male));
-        let spool = LabelSpool::new(&["FEMALE", "MALE"], &mut sex).show(ui, "sex");
-        self.water.spool(&spool);
-        subject.sex = if sex == Some(0) {
-            Sex::Female
-        } else {
-            Sex::Male
-        };
+        let mut female = subject.sex == Sex::Female;
+        let toggle = Toggle::new(&mut female, ["FEMALE", "MALE"]).show(ui);
+        self.water.toggle(&toggle);
+        subject.sex = if female { Sex::Female } else { Sex::Male };
         let _born = ui.horizontal(|ui| {
             let _label = ui.label(chrome::eyebrow("BORN"));
             let mut born = f64::from(subject.born);
@@ -692,7 +688,14 @@ impl Druggie {
                 let _body = ui.horizontal(|ui| {
                     ui.add_space(inset);
                     let _column = ui.vertical(|ui| {
-                        if levels.len() > 1 {
+                        if let [first, second] = levels.as_slice() {
+                            let mut upper = holding.level == first.id.as_str();
+                            let legends = [first.name.to_uppercase(), second.name.to_uppercase()];
+                            let toggle =
+                                Toggle::new(&mut upper, [&legends[0], &legends[1]]).show(ui);
+                            self.water.toggle(&toggle);
+                            holding.level = if upper { first } else { second }.id.to_string();
+                        } else if levels.len() > 2 {
                             for level in &levels {
                                 let chosen = level.id.as_str() == holding.level;
                                 let row = ui.add(
@@ -982,17 +985,14 @@ impl Druggie {
     }
 
     fn traces(&mut self, ui: &mut egui::Ui) {
-        let mut reading = Some(usize::from(self.reading == Reading::Concentration));
-        let spool = LabelSpool::new(
-            &["AMOUNT IN THE BODY", "PLASMA CONCENTRATION"],
-            &mut reading,
-        )
-        .show(ui, "reading");
-        self.water.spool(&spool);
-        self.reading = if reading == Some(1) {
-            Reading::Concentration
-        } else {
+        let mut amount = self.reading == Reading::Amount;
+        let toggle =
+            Toggle::new(&mut amount, ["AMOUNT IN THE BODY", "PLASMA CONCENTRATION"]).show(ui);
+        self.water.toggle(&toggle);
+        self.reading = if amount {
             Reading::Amount
+        } else {
+            Reading::Concentration
         };
         for (substance, entry) in self.ledger.substances.iter().enumerate() {
             let _row = ui.horizontal(|ui| {
