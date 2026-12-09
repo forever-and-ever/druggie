@@ -19,7 +19,7 @@ pub fn run() -> anyhow::Result<()> {
         }
         Some(_) => {
             println!(
-                "usage: druggie\n\nEstimate how much caffeine, and what it becomes, remains in a body."
+                "usage: druggie\n\nEstimate caffeine, its metabolites and oral ephedrine remaining in a body."
             );
             Ok(())
         }

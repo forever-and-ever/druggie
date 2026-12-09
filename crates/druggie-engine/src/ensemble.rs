@@ -41,10 +41,9 @@ pub struct Case {
     pub draughts: Vec<Draught>,
     /// Ascending hours, none before `start`, at which the Twins are read.
     pub grid: Vec<f64>,
-    /// The period, in hours from `start`, with which the draughts repeat. Each
-    /// body then starts holding the settled load of its expected dosing over
-    /// one period, so that it reaches its steady state sooner than from
-    /// empty.
+    /// If present, the first half-open interval of this length at `start`
+    /// contains only the repeating schedule. Its periodic boundary state
+    /// initializes the course; later draughts may include one-offs.
     pub cycle_h: Option<f64>,
 }
 
@@ -118,6 +117,8 @@ pub struct Raw {
     amount: Vec<f32>,
     /// Milligrams per litre of plasma, indexed alike.
     concentration: Vec<f32>,
+    /// Caffeine-associated change in MAP, indexed [twin][time].
+    pressure: Vec<f32>,
 }
 
 /// Which of a Twin's two readings is meant.
@@ -146,20 +147,21 @@ pub fn simulate(
     let stride = times * substances;
     let mut amount = vec![0.0_f32; twins * stride];
     let mut concentration = vec![0.0_f32; twins * stride];
+    let mut pressure = vec![0.0; twins * times];
     if stride > 0 {
         amount
             .par_chunks_mut(PACK * stride)
             .zip(concentration.par_chunks_mut(PACK * stride))
+            .zip(pressure.par_chunks_mut(PACK * times))
             .enumerate()
-            .for_each(|(pack, (amount, concentration))| {
+            .for_each(|(pack, ((amount, concentration), pressure))| {
                 run(
                     model,
                     posterior,
                     case,
                     streams,
                     pack * PACK,
-                    amount,
-                    concentration,
+                    [amount, concentration, pressure],
                 );
             });
     }
@@ -169,6 +171,7 @@ pub fn simulate(
         substances,
         amount,
         concentration,
+        pressure,
     }
 }
 
@@ -180,8 +183,7 @@ fn run(
     case: &Case,
     streams: Streams,
     first: usize,
-    amount: &mut [f32],
-    concentration: &mut [f32],
+    [amount, concentration, pressure]: [&mut [f32]; 3],
 ) {
     type Pack = Lanes<PACK>;
     let (times, substances) = (case.grid.len(), model.substances());
@@ -233,11 +235,8 @@ fn run(
             if let Some((end, rate)) = period
                 && draught.at < end
             {
-                // Over a steady state one serving's noise averages to its
-                // mean, e^{σ²/2}; the product in hand does not.
-                let expected = (held + Pack::lift(0.5 * cargo.serving * cargo.serving)).exp();
-                inflow[cargo.substance] +=
-                    expected.scale(micromoles * rate) * population.bioavailability[cargo.substance];
+                inflow[cargo.substance] += strength.exp().scale(micromoles * rate)
+                    * population.bioavailability[cargo.substance];
             }
             intakes.push(Intake {
                 at: draught.at,
@@ -262,17 +261,32 @@ fn run(
             intakes: &intakes,
         },
     );
-    if period.is_some() {
-        seat(model, &mut course, &inflow);
+    if let Some(cycle) = case.cycle_h
+        && !seat(model, &mut course, &inflow, cycle)
+    {
+        for values in [amount, concentration, pressure] {
+            values.fill(f32::NAN);
+        }
+        return;
     }
     let held = amount.len() / (times * substances);
     integrate(
-        model.topology(false),
+        &model.pressor,
         &course,
         &case.grid,
         STEPPING,
         |time, state| {
             let regime = course.regime_at(case.grid[time]);
+            let [fast, slow] = model.pressor.pressure_slots().map(|slot| state[slot]);
+            for lane in 0..held {
+                #[expect(clippy::cast_possible_truncation, reason = "display precision")]
+                {
+                    pressure[lane * times + time] = model.calibration.change(
+                        model.milligrams(model.caffeine, fast.0[lane]),
+                        model.milligrams(model.caffeine, slow.0[lane]),
+                    ) as f32;
+                }
+            }
             for (substance, &micromoles) in state[..substances].iter().enumerate() {
                 let molar = micromoles / regime.volume[substance];
                 for lane in 0..held {
@@ -293,24 +307,120 @@ fn run(
 
 /// Seat a body at the settled load of `inflow`, micromoles per hour of each
 /// substance reaching plasma.
-fn seat<R: Real>(model: &Model, course: &mut Course<R>, inflow: &[R]) {
-    let load = settled_load(
-        model.topology(false),
-        &course.regimes[0],
-        course.enzyme,
-        inflow,
-    );
+fn seat<R: Real>(model: &Model, course: &mut Course<R>, inflow: &[R], cycle: f64) -> bool {
+    let topology = &model.pressor;
     let start = course.start;
-    let seated = load
-        .into_iter()
-        .enumerate()
-        .map(|(species, amount)| (start, Event::Bolus { species, amount }));
-    course.events = seated.chain(course.events.drain(..)).collect();
+    let end = start + cycle;
+    let mut load = settled_load(topology, &course.regimes[0], course.enzyme, inflow);
+    // The remnant of each earlier matching depot is a geometric series.
+    // Retain its absorption rate: a gut remnant is not a bolus into plasma.
+    let mut orbit = Course {
+        start,
+        enzyme: course.enzyme,
+        regimes: vec![course.regimes[0].clone()],
+        events: Vec::new(),
+    };
+    let doses: Vec<_> = course
+        .events
+        .iter()
+        .copied()
+        .take_while(|(t, _)| *t < end)
+        .filter(|(_, event)| matches!(event, Event::Dose { .. }))
+        .collect();
+    for &(at, event) in &doses {
+        if let Event::Dose {
+            species,
+            amount,
+            rate,
+        } = event
+        {
+            let residual =
+                amount * rate.scale(at - end).exp() / (R::ONE - rate.scale(-cycle).exp());
+            orbit.events.push((
+                start,
+                Event::Dose {
+                    species,
+                    amount: residual,
+                    rate,
+                },
+            ));
+        }
+    }
+    let depots = orbit.events.len();
+    orbit.events.extend(
+        load.iter()
+            .enumerate()
+            .map(|(species, &amount)| (start, Event::Bolus { species, amount })),
+    );
+    orbit.events.extend(doses);
+    // Solve the cycle boundary condition rather than assuming a number of days.
+    for iteration in 0..2048 {
+        let mut next = load.clone();
+        integrate(topology, &orbit, &[end], STEPPING, |_, state| {
+            next.copy_from_slice(&state[..load.len()]);
+        });
+        let converged = next
+            .iter()
+            .zip(&load)
+            .all(|(&a, &b)| ((a - b) / (R::ONE + a)).magnitude() < 1e-7);
+        for (slot, &value) in next.iter().enumerate() {
+            orbit.events[depots + slot].1 = Event::Bolus {
+                species: slot,
+                amount: value,
+            };
+        }
+        load = next;
+        if converged {
+            break;
+        }
+        if iteration == 2047 || load.iter().any(|x| !x.magnitude().is_finite()) {
+            return false;
+        }
+    }
+    // For a periodic driving concentration the one-cycle map of each link
+    // is x ↦ exp(-kP) x + b. One pass from zero yields b.
+    let mut links = [R::ZERO; 2];
+    integrate(topology, &orbit, &[end], STEPPING, |_, state| {
+        links = array::from_fn(|i| {
+            state[topology.pressure_slots()[i]]
+                .scale(-1.0 / (-model.calibration.rates_per_hour[i] * cycle).exp_m1())
+        });
+    });
+    course.events = std::iter::once((start, Event::Pressor(links)))
+        .chain(
+            orbit
+                .events
+                .drain(..depots + load.len())
+                .chain(course.events.drain(..)),
+        )
+        .collect();
+    true
 }
 
 impl Raw {
     pub const fn twins(&self) -> usize {
         self.twins
+    }
+
+    /// Population-model ΔMAP summary, not an individual pressure interval.
+    pub fn pressure_curve(&self) -> Vec<f32> {
+        (0..self.times)
+            .into_par_iter()
+            .map(|time| {
+                let mut values: Vec<_> = self
+                    .pressure
+                    .iter()
+                    .skip(time)
+                    .step_by(self.times)
+                    .copied()
+                    .collect();
+                let mid = values.len() / 2;
+                values
+                    .select_nth_unstable_by(mid, f32::total_cmp)
+                    .1
+                    .to_owned()
+            })
+            .collect()
     }
 
     fn values(&self, reading: Reading) -> &[f32] {

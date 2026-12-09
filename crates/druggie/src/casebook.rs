@@ -35,11 +35,8 @@ const MOST_SEGMENTS: f64 = 2304.0;
 pub const LONGEST_INTERVAL: u8 = 14;
 /// The longest Cycle a Routine may span, in days.
 pub const LONGEST_CYCLE: u32 = 28;
-/// The fewest days a Routine is kept before the Cycle that is read: enough
-/// for a blocked enzyme's half-life of days to settle.
-const LEAST_KEPT_DAYS: u32 = 21;
-/// The fewest times the sparsest Ritual falls before the Cycle that is read.
-const LEAST_KEPT_FALLS: u32 = 4;
+/// Calendar origin of an unshifted Routine.
+const CYCLE_EPOCH: Date = jiff::civil::date(1970, 1, 5);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -116,6 +113,52 @@ impl Ritual {
         let hour = self.at.duration_since(Time::midnight()).as_secs_f64() / 3600.0;
         (0..days / every).map(move |fall| 24.0f64.mul_add(f64::from(first + fall * every), hour))
     }
+
+    /// Local-clock occurrences on the dated timeline. Day one is Monday, 1970-01-05.
+    pub fn dated(
+        &self,
+        window: Window,
+        zone: &TimeZone,
+        phase: u32,
+        cycle: u32,
+    ) -> Vec<(u64, Timestamp)> {
+        let mut falls = Vec::new();
+        let (Some(left), Some(right)) = (
+            window.instant(window.left_h),
+            window.instant(window.right_h()),
+        ) else {
+            return falls;
+        };
+        let last_date = zone.to_datetime(right).date();
+        let interval = i64::from(self.every_days);
+        for date in zone
+            .to_datetime(left)
+            .date()
+            .series(jiff::Span::new().days(1))
+            .take_while(|d| *d <= last_date)
+        {
+            let day = date.duration_since(CYCLE_EPOCH).as_secs() / 86_400
+                - i64::from(self.first_day - 1)
+                + i64::from(phase);
+            if day.rem_euclid(interval) == 0
+                && let Ok(zoned) = date.to_datetime(self.at).to_zoned_datetime(zone.clone())
+            {
+                let at = zoned.timestamp();
+                if (left..=right).contains(&at) {
+                    falls.push((
+                        self.key
+                            ^ day
+                                .rem_euclid(i64::from(cycle))
+                                .div_euclid(interval)
+                                .cast_unsigned()
+                                .rotate_left(32),
+                        at,
+                    ));
+                }
+            }
+        }
+        falls
+    }
 }
 
 /// How the Casebook tells what the subject takes.
@@ -137,6 +180,8 @@ pub struct Casebook {
     minted: u64,
     #[serde(default)]
     pub chronicle: Chronicle,
+    #[serde(default)]
+    pub phase_days: u32,
     pub subject: Subject,
     #[serde(default)]
     pub holding: Vec<Holding>,
@@ -144,6 +189,96 @@ pub struct Casebook {
     pub intake: Vec<Entry>,
     #[serde(default)]
     pub ritual: Vec<Ritual>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use druggie_engine::{
+        ensemble::{Reading, Streams, simulate},
+        model::Model,
+        posterior::Posterior,
+    };
+
+    /// One civil schedule must round-trip between clocks, including dates
+    /// before the epoch. A dated dose may change neither its phase nor its noise.
+    #[test]
+    fn the_log_unrolls_the_settled_cycle_before_a_one_off() -> Result<()> {
+        let ledger = Ledger::embedded()?;
+        let model = Model::compile(&ledger);
+        let posterior = Posterior::prior(ledger.seal, &model, 64, 7);
+        let zone = TimeZone::UTC;
+        let anchor: Timestamp = "1969-12-30T00:00:00Z".parse()?;
+        let today = zone.to_datetime(anchor).date();
+        let mut book: Casebook = toml::from_str(
+            r#"
+chronicle = "routine"
+phase_days = 2
+[subject]
+born = 1939
+weight_kg = 70.0
+sex = "male"
+[[ritual]]
+key = 1
+vehicle = "caffeine"
+at = "09:00:00"
+every_days = 2
+first_day = 1
+servings = 100.0
+[[intake]]
+key = 2
+vehicle = "ephedrine-sulphate"
+at = "1969-12-30T12:00:00Z"
+servings = 25.0
+"#,
+        )?;
+        let window = Window {
+            anchor,
+            left_h: 0.0,
+            span_h: 48.0,
+        };
+        let run = |b: &Casebook| {
+            let (mut case, strays) = b.case(&ledger, window, &zone, today);
+            assert_eq!(strays, Vec::<String>::new());
+            case.grid = vec![0.0, 9.0, 12.0, 14.0, 48.0];
+            simulate(&model, &posterior, &case, 8, Streams::BASE)
+        };
+        assert_eq!(book.cycle_day(today), 0);
+        let periodic = run(&book);
+        book.chronicle = Chronicle::Log;
+        let dated = run(&book);
+        let cycle_pressure = periodic.pressure_curve();
+        let dated_pressure = dated.pressure_curve();
+        assert!(cycle_pressure[3] > cycle_pressure[0]);
+        assert!((cycle_pressure[0] - cycle_pressure[4]).abs() < 1e-3);
+        for (a, b) in cycle_pressure.iter().zip(dated_pressure) {
+            assert!(
+                (a - b).abs() < 1e-3,
+                "ΔMAP differs between clocks: {a} vs {b}"
+            );
+        }
+        let caf = ledger.substances.place(&Name::new("caffeine"));
+        let eph = ledger.substances.place(&Name::new("ephedrine"));
+        for twin in 0..periodic.twins() {
+            let read = |raw: &druggie_engine::ensemble::Raw, time, substance| {
+                raw.at(Reading::Concentration, twin, time, substance)
+            };
+            let start = read(&periodic, 0, caf);
+            assert!(
+                (start - read(&periodic, 4, caf)).abs() < 1e-4 * (1.0 + start),
+                "twin {twin}: {start} -> {}",
+                read(&periodic, 4, caf)
+            );
+            for time in 0..5 {
+                let expected = read(&periodic, time, caf);
+                assert!((read(&dated, time, caf) - expected).abs() < 2e-4 * (1.0 + expected));
+                assert_eq!(read(&periodic, time, eph), 0.0);
+            }
+            assert_eq!(read(&dated, 2, eph), 0.0);
+            assert!(read(&dated, 3, eph) > 0.0);
+        }
+        Ok(())
+    }
 }
 
 /// Days after which Rituals at these intervals all fall again as they did:
@@ -255,6 +390,7 @@ impl Casebook {
             let age = ledger.reference.age_years.round() as i16;
             return Ok(Self {
                 minted: 0,
+                phase_days: 0,
                 subject: Subject {
                     sex: ledger.reference.sex.into(),
                     born: today.year() - age,
@@ -340,10 +476,16 @@ impl Casebook {
         cycle(self.ritual.iter().map(|ritual| ritual.every_days))
     }
 
+    /// Zero-based Cycle day at a calendar date.
+    pub fn cycle_day(&self, date: Date) -> i64 {
+        let days = date.duration_since(CYCLE_EPOCH).as_secs() / 86_400;
+        (days + i64::from(self.phase_days)).rem_euclid(i64::from(self.cycle_days()))
+    }
+
     /// Whether the chronicle in use holds nothing taken.
     pub const fn is_blank(&self) -> bool {
         match self.chronicle {
-            Chronicle::Log => self.intake.is_empty(),
+            Chronicle::Log => self.intake.is_empty() && self.ritual.is_empty(),
             Chronicle::Routine => self.ritual.is_empty(),
         }
     }
@@ -359,20 +501,16 @@ impl Casebook {
     /// clearance.
     pub fn census(&self, ledger: &Ledger, share: impl Fn(usize) -> f64) -> Vec<Presence> {
         let mut census = vec![Presence::Absent; ledger.substances.len()];
-        let taken: Vec<&str> = match self.chronicle {
-            Chronicle::Log => self
-                .intake
-                .iter()
-                .map(|entry| entry.vehicle.as_str())
-                .collect(),
-            Chronicle::Routine => self
-                .ritual
-                .iter()
-                .map(|ritual| ritual.vehicle.as_str())
-                .collect(),
-        };
-        let carried = taken
-            .into_iter()
+        let carried = self
+            .ritual
+            .iter()
+            .map(|r| r.vehicle.as_str())
+            .chain(
+                self.intake
+                    .iter()
+                    .filter(|_| self.chronicle == Chronicle::Log)
+                    .map(|e| e.vehicle.as_str()),
+            )
             .filter_map(|vehicle| ledger.vehicles.get(&Name::new(vehicle)))
             .flat_map(|vehicle| &vehicle.content)
             .filter_map(|content| ledger.substances.position(&content.substance));
@@ -498,7 +636,7 @@ impl Casebook {
         let left = window.left_h;
         let (start, draughts, cycle_h) = match self.chronicle {
             Chronicle::Log => {
-                let draughts: Vec<Draught> = self
+                let mut draughts: Vec<Draught> = self
                     .intake
                     .iter()
                     .filter(|entry| {
@@ -518,45 +656,77 @@ impl Casebook {
                     .iter()
                     .map(|draught| draught.at)
                     .fold(left, f64::min);
-                (start, draughts, None)
+                if self.ritual.is_empty() {
+                    (start, draughts, None)
+                } else {
+                    let cycle_h = 24.0 * f64::from(self.cycle_days());
+                    // Initialize from a whole, undisturbed Cycle. A daylight-saving
+                    // transition is an actual timing change, not a shorter or
+                    // longer interval to repeat into the infinite past.
+                    let mut horizon = start - MEMORY_H;
+                    loop {
+                        let candidate = horizon - cycle_h;
+                        let clock_change = window
+                            .instant(candidate)
+                            .and_then(|at| zone.following(at).next())
+                            .map(|change| window.hours(change.timestamp()))
+                            .filter(|at| *at < horizon);
+                        let change = episodes
+                            .iter()
+                            .flat_map(|e| [e.from, e.until])
+                            .chain(clock_change)
+                            .filter(|at| *at > candidate && *at < horizon)
+                            .min_by(f64::total_cmp);
+                        if let Some(at) = change {
+                            horizon = at;
+                        } else {
+                            break;
+                        }
+                    }
+                    let start = horizon - cycle_h;
+                    let history = Window {
+                        left_h: start,
+                        span_h: window.right_h() - start,
+                        ..window
+                    };
+                    for ritual in &self.ritual {
+                        if let Some(vehicle) = vehicle(&ritual.vehicle) {
+                            draughts.extend(
+                                ritual
+                                    .dated(history, zone, self.phase_days, self.cycle_days())
+                                    .into_iter()
+                                    .map(|(key, at)| Draught {
+                                        key,
+                                        at: window.hours(at),
+                                        vehicle,
+                                        servings: ritual.servings,
+                                        fed: ritual.fed,
+                                    }),
+                            );
+                        }
+                    }
+                    (start, draughts, Some(cycle_h))
+                }
             }
             Chronicle::Routine => {
                 let cycle = self.cycle_days();
-                let sparsest = self
-                    .ritual
-                    .iter()
-                    .map(|ritual| u32::from(ritual.every_days))
-                    .max()
-                    .unwrap_or(1);
-                // Whole Cycles are kept before the one read, so that every
-                // Ritual falls in each as it does in that one.
-                let kept = cycle
-                    * LEAST_KEPT_DAYS
-                        .max(LEAST_KEPT_FALLS * sparsest)
-                        .div_ceil(cycle);
+
                 let mut draughts = Vec::new();
                 for ritual in &self.ritual {
                     let Some(vehicle) = vehicle(&ritual.vehicle) else {
                         continue;
                     };
-                    // Counted from the first fall in the Cycle read, so that
-                    // its noise holds however long the Routine is kept.
-                    let settled = u64::from(kept / u32::from(ritual.every_days));
-                    for (fall, at) in (0_u64..).zip(ritual.falls(kept + cycle)) {
+                    for (fall, at) in (0_u64..).zip(ritual.falls(cycle)) {
                         draughts.push(Draught {
-                            key: ritual.key ^ fall.wrapping_sub(settled).rotate_left(32),
-                            at: 24.0f64.mul_add(-f64::from(kept), at),
+                            key: ritual.key ^ fall.rotate_left(32),
+                            at,
                             vehicle,
                             servings: ritual.servings,
                             fed: ritual.fed,
                         });
                     }
                 }
-                (
-                    -24.0 * f64::from(kept),
-                    draughts,
-                    Some(24.0 * f64::from(cycle)),
-                )
+                (0.0, draughts, Some(24.0 * f64::from(cycle)))
             }
         };
         let segments = window.segments();

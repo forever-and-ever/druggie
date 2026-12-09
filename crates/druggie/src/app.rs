@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result};
 use brass_poolrooms::{
     chrome::{
         self, Checkbox, DateSpool, Dial, GregorianDay, LabelSpool, MechanismSize, Monoglyph,
-        NumberInput, Phosphor, Symbol, Toggle,
+        NumberInput, Symbol, Toggle,
     },
     water::{Domain, Surface, Wetness},
 };
@@ -139,7 +139,7 @@ pub struct Druggie {
     strays: Vec<String>,
     fault: Option<String>,
     mode: Mode,
-    reading: Reading,
+    reading: scope::Scale,
     /// Per substance, whether the user has asked for its Trace drawn or not.
     shown: Vec<Option<bool>>,
     /// The key of the intake whose editor is open.
@@ -396,7 +396,7 @@ impl Druggie {
             strays: Vec::new(),
             fault: None,
             mode: Mode::Scope,
-            reading: Reading::Amount,
+            reading: scope::Scale::Exposure(Reading::Amount),
             configuration,
             panels: PanelNavigator::default(),
             guide: CommandGuide::default(),
@@ -431,23 +431,24 @@ impl Druggie {
                 self.home,
                 now,
                 self.casebook.intake.iter().map(|entry| entry.at).min(),
+                !self.casebook.ritual.is_empty(),
             ),
             Chronicle::Routine => scope::Limits::cycle(self.home),
         }
     }
 
-    /// Where `now` falls on the home window's clock: itself in a log, its
-    /// time of day in a Routine of one day, and nowhere in a longer Cycle.
+    /// Where the present falls on this clock, including the Routine's calendar phase.
     fn present(&self, now: Timestamp) -> Option<Timestamp> {
         match self.casebook.chronicle {
             Chronicle::Log => Some(now),
-            Chronicle::Routine if self.casebook.cycle_days() == 1 => {
-                let time = now.to_zoned_datetime(self.zone.clone()).time();
+            Chronicle::Routine => {
+                let local = now.to_zoned_datetime(self.zone.clone());
+                let hours =
+                    jiff::SignedDuration::from_hours(24 * self.casebook.cycle_day(local.date()));
                 Timestamp::UNIX_EPOCH
-                    .checked_add(time.duration_since(Time::midnight()))
+                    .checked_add(hours + local.time().duration_since(Time::midnight()))
                     .ok()
             }
-            Chronicle::Routine => None,
         }
     }
 
@@ -622,8 +623,11 @@ impl Druggie {
             CommandDispatch::Invoke(Edict::ShowLedger) => self.mode = Mode::Ledger,
             CommandDispatch::Invoke(Edict::SwapReading) => {
                 self.reading = match self.reading {
-                    Reading::Amount => Reading::Concentration,
-                    Reading::Concentration => Reading::Amount,
+                    scope::Scale::Exposure(Reading::Amount) => {
+                        scope::Scale::Exposure(Reading::Concentration)
+                    }
+                    scope::Scale::Exposure(Reading::Concentration) => scope::Scale::Pressure,
+                    scope::Scale::Pressure => scope::Scale::Exposure(Reading::Amount),
                 };
             }
             CommandDispatch::Invoke(Edict::ResetView) => self.viewport.home(),
@@ -698,19 +702,39 @@ impl Druggie {
             }
             Mode::Scope if self.casebook.is_blank() => self.first_contact(ui),
             Mode::Scope => {
-                let traces: Vec<(&str, bool)> = self
-                    .ledger
-                    .substances
-                    .iter()
-                    .enumerate()
-                    .map(|(index, substance)| (substance.abbreviation.as_str(), self.drawn(index)))
-                    .collect();
+                let traces: Vec<(&str, bool)> = if self.reading == scope::Scale::Pressure {
+                    vec![("CAFFEINE ΔMAP", true)]
+                } else {
+                    self.ledger
+                        .substances
+                        .iter()
+                        .enumerate()
+                        .map(|(index, substance)| {
+                            (substance.abbreviation.as_str(), self.drawn(index))
+                        })
+                        .collect()
+                };
                 let now = Timestamp::now();
                 let cycle = self.casebook.cycle_days();
                 let (axis, marks, reset): (_, Vec<Timestamp>, _) = match self.casebook.chronicle {
                     Chronicle::Log => (
                         Axis::Clock(&self.zone),
-                        self.casebook.intake.iter().map(|entry| entry.at).collect(),
+                        self.casebook
+                            .intake
+                            .iter()
+                            .map(|entry| entry.at)
+                            .chain(self.casebook.ritual.iter().flat_map(|ritual| {
+                                ritual
+                                    .dated(
+                                        self.viewport.displaced().unwrap_or(self.home),
+                                        &self.zone,
+                                        self.casebook.phase_days,
+                                        cycle,
+                                    )
+                                    .into_iter()
+                                    .map(|(_, at)| at)
+                            }))
+                            .collect(),
                         "BACK TO NOW",
                     ),
                     Chronicle::Routine => (
@@ -838,6 +862,20 @@ impl Druggie {
             .iter()
             .position(|hour| *hour >= now_h)
             .unwrap_or(outlook.grid.len().saturating_sub(1));
+        let scope::Scale::Exposure(read) = self.reading else {
+            let response = datum(
+                ui,
+                "CAFFEINE ΔMAP",
+                format!("{:.1} mmHg", outlook.pressure[at]),
+                scope::phosphor(0).ink(),
+            );
+            let _card = glossary(
+                response,
+                "Mean arterial pressure change",
+                "Population-model response to caffeine intake, not a blood pressure measurement or a personal prediction.",
+            );
+            return;
+        };
         let present = self
             .ledger
             .substances
@@ -845,12 +883,12 @@ impl Druggie {
             .enumerate()
             .filter(|(substance, _)| self.census[*substance] != Presence::Absent);
         for (substance, entry) in present {
-            let band = outlook.bands[substance].of(self.reading)[at];
+            let band = outlook.bands[substance].of(read)[at];
             let reading = datum(
                 ui,
                 &entry.name.to_uppercase(),
                 scope::written(band, self.reading),
-                Phosphor::sweep(substance).ink(),
+                scope::phosphor(substance).ink(),
             );
             let _card = glossary(
                 reading,
@@ -1125,6 +1163,18 @@ impl Druggie {
             self.retell(chronicle);
         }
         ui.add_space(6.0);
+        let cycle = self.casebook.cycle_days();
+        if cycle > 1 {
+            let today_in_cycle = self.casebook.cycle_day(today) + 1;
+            ui.horizontal(|ui| {
+                let prev = plate(ui, "−", false, 30.0).clicked();
+                ui.label(format!("TODAY: DAY {today_in_cycle} OF {cycle}"));
+                let next = plate(ui, "+", false, 30.0).clicked();
+                self.casebook.phase_days =
+                    (self.casebook.phase_days % cycle + cycle - u32::from(prev) + u32::from(next))
+                        % cycle;
+            });
+        }
         let taken = plate(
             ui,
             match chronicle {
@@ -1332,21 +1382,33 @@ impl Druggie {
         if !self.casebook.ritual.is_empty() {
             ui.add_space(6.0);
             let _settled = ui.label(chrome::muted(
-                "Drawn as it settles after weeks of keeping this routine.",
+                "Repeats on the dated timeline. One-off intakes appear only in the log.",
             ));
         }
     }
 
     fn traces(&mut self, ui: &mut egui::Ui) {
-        let mut amount = self.reading == Reading::Amount;
-        let toggle =
-            Toggle::new(&mut amount, ["AMOUNT IN THE BODY", "PLASMA CONCENTRATION"]).show(ui);
-        self.water.toggle(&toggle);
-        self.reading = if amount {
-            Reading::Amount
-        } else {
-            Reading::Concentration
-        };
+        for (scale, label) in [
+            (
+                scope::Scale::Exposure(Reading::Amount),
+                "AMOUNT IN THE BODY",
+            ),
+            (
+                scope::Scale::Exposure(Reading::Concentration),
+                "PLASMA CONCENTRATION",
+            ),
+            (scope::Scale::Pressure, "CAFFEINE ΔMAP"),
+        ] {
+            let choice = plate(ui, label, self.reading == scale, ui.available_width());
+            if choice.clicked() {
+                self.water.click(choice.rect);
+                self.reading = scale;
+            }
+        }
+        if self.reading == scope::Scale::Pressure {
+            ui.label(chrome::muted("Change in mean arterial pressure in a published caffeine model. Not your blood pressure. Ephedrine and drug interactions are excluded."));
+            return;
+        }
         for (substance, entry) in self.ledger.substances.iter().enumerate() {
             if self.census[substance] == Presence::Absent {
                 continue;
@@ -1356,7 +1418,7 @@ impl Druggie {
                 let (swatch, _) =
                     ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                 ui.painter()
-                    .rect_filled(swatch, 1.0, Phosphor::sweep(substance).ink());
+                    .rect_filled(swatch, 1.0, scope::phosphor(substance).ink());
                 let label = entry.name.to_uppercase();
                 let mut drawn = was;
                 let tick = Checkbox::new(&mut drawn, &label)

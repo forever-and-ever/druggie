@@ -75,6 +75,7 @@ pub struct Outlook {
     pub grid: Vec<f64>,
     /// Per substance, in ledger order.
     pub bands: Vec<Bands>,
+    pub pressure: Vec<f32>,
     pub twins: usize,
     /// Per substance, in ledger order; absent until the last stage.
     pub budget: Option<Vec<Budgets>>,
@@ -109,6 +110,7 @@ fn serve(
                 window: demand.window,
                 grid: demand.case.grid.clone(),
                 bands: bands(model, raw),
+                pressure: raw.pressure_curve(),
                 twins,
                 budget,
             });

@@ -12,12 +12,12 @@ interface.
 - Twin: one simulated body, a joint draw of everything uncertain.
 - Scope: the phosphor graph instrument. Not the remit, which is what the model
   leaves out.
-- Trace: one Substance drawn on the Scope.
+- Trace: a curve on the Scope: a Substance’s amount or concentration, or the separate caffeine ΔMAP response.
 - Reticle: the Scope's readout under the pointer.
 - Ritual: an intake a Routine repeats: servings of one Vehicle at a time of
   day, every 1 to 14 days.
-- Routine: a Casebook told as Rituals kept day after day rather than as a
-  dated log. The Scope draws one Cycle of it, settled.
+- Routine: the Casebook’s repeating Rituals. The dated Scope overlays one-off
+  intakes on the Routine; the periodic Scope draws one Cycle of the Routine alone.
 - Cycle: the days after which every Ritual of a Routine falls again as it
   did: the least common multiple of their intervals, at most 28.
 - quench: one forge run, producing a posterior sealed to the ledger.

@@ -240,11 +240,7 @@ pub fn show(
         fold(ui, "THE MODEL", true, &mut |ui| {
             body(
                 ui,
-                "Druggie follows caffeine and the three substances the liver makes from it. \
-                 Each substance fills one volume and leaves by routes; a route's speed is a \
-                 clearance, the volume of plasma it empties per hour. One enzyme, CYP1A2, \
-                 carries most routes, so whatever raises or lowers that enzyme moves all four \
-                 substances together.",
+                "Druggie follows caffeine, its three dimethylxanthine metabolites, and parent ephedrine. CYP1A2 carries most caffeine metabolism. Ephedrine leaves mainly unchanged in urine.",
             );
             body(
                 ui,

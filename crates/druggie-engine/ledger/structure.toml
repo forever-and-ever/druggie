@@ -221,3 +221,44 @@ id = "solid"
 name = "Capsule or tablet"
 rate = { median = 2.5, fold = 4.0 }
 because = "A solid must first disintegrate and dissolve. The prior puts the absorption half-time near a quarter hour, give or take a factor of four."
+
+[[substance]]
+id = "ephedrine"
+name = "Ephedrine"
+abbreviation = "EPH"
+glossary = "The active ephedrine base released by oral ephedrine sulphate. A sympathomimetic, not a caffeine metabolite."
+molar_mass = 165.23
+clearance = { median = 23.4, fold = 1.5 }
+volume = { median = 206.0, fold = 1.5 }
+bioavailability = { median = 0.95, spread = 0.6 }
+share_spread = 0.6
+because = "Csajka, Results, separate pharmaceutical arm: ‘217 l’ apparent volume; elimination half-life ‘6.1 h’. At assumed F=0.95 these imply 206 L and ln(2) × 206 / 6.1 = 23.4 L/h. Medsafe §5.2: oral availability ‘above 90%’; 0.95 is the midpoint, not a measurement in sulphate tablets. Prior widths are judgement: Persky Table 3 gives a larger apparent volume, mean 4.0 L/kg, in eight volunteers taking sulphate in juice. Salt versus base normalization in reported oral apparent volumes is not explicit. Base molar mass from the 2:1 salt formula in the label, §11."
+sources = ["csajka2005", "persky2004", "medsafe2020", "sulfate-label"]
+
+[[route]]
+id = "ephedrine-renal"
+name = "Renal excretion"
+glossary = "Unchanged ephedrine leaves in urine. Alkaline urine slows its elimination."
+source = "ephedrine"
+share = 0.77
+enzyme = { exactly = 0.0 }
+renal = true
+because = "Medsafe §5.2: ‘77% of ephedrine is excreted in unchanged form in the urine.’"
+sources = ["medsafe2020"]
+
+[[route]]
+id = "ephedrine-other"
+name = "Other elimination"
+glossary = "Nonrenal loss of parent ephedrine, including conversion to norephedrine."
+source = "ephedrine"
+share = 0.23
+enzyme = { exactly = 0.0 }
+because = "Complement of the unchanged urinary fraction. Csajka reports saturable formation of norephedrine; this minor path is approximated as linear and not attributed to caffeine's shared enzyme."
+sources = ["csajka2005", "medsafe2020"]
+
+[[absorption]]
+id = "ephedrine-oral"
+name = "Immediate-release ephedrine"
+rate = { median = 2.16, fold = 2.4 }
+because = "Csajka Table 3: ‘ka (1 min−1) 0.036’ = 2.16/h. Prior spans the slower absorption under a different preparation in Persky Table 3, ‘Mean 0.95’ per hour. Neither modified-release nor botanical mixtures are represented."
+sources = ["csajka2005", "persky2004"]

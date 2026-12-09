@@ -4,7 +4,7 @@
 //! demethylation conserves moles, not milligrams.
 //!
 //! The state is `[amount per substance.., enzyme, cleared, exposure per
-//! substance.., depot..]`. A depot is the unabsorbed remainder of one dose of
+//! substance.., optional pressor links, depot..]`. A depot is the unabsorbed remainder of one dose of
 //! one substance; `cleared` sums every flux that leaves the modelled
 //! substances, so the total of amounts, depots and `cleared` changes only by
 //! dosing. An exposure is the time integral of one substance's concentration,
@@ -14,12 +14,13 @@ use crate::scalar::Real;
 
 /// Which substances each route drains and feeds, and which substances occupy
 /// the shared enzyme.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Topology {
     species: usize,
     routes: Vec<Edge>,
     occupants: Vec<usize>,
     gauged: bool,
+    pressor: Option<(usize, [f64; 2])>,
 }
 
 /// One route: a flux out of `source`, into `product` when the product is a
@@ -49,6 +50,7 @@ impl Topology {
             routes,
             occupants: occupants.into(),
             gauged: false,
+            pressor: None,
         }
     }
 
@@ -57,6 +59,15 @@ impl Topology {
     pub fn gauged(mut self) -> Self {
         self.gauged = true;
         self
+    }
+
+    /// Integrate two first-order links driven by plasma caffeine.
+    pub(crate) const fn with_pressor(mut self, caffeine: usize, rates: [f64; 2]) -> Self {
+        self.pressor = Some((caffeine, rates));
+        self
+    }
+    pub(crate) const fn pressure_slots(&self) -> [usize; 2] {
+        [self.fixed() - 2, self.fixed() - 1]
     }
 
     pub const fn species(&self) -> usize {
@@ -90,13 +101,15 @@ impl Topology {
 
     /// Number of states that precede the depots.
     pub const fn fixed(&self) -> usize {
-        self.species + if self.gauged { 2 + self.species } else { 2 }
+        self.species
+            + if self.gauged { 2 + self.species } else { 2 }
+            + if self.pressor.is_some() { 2 } else { 0 }
     }
 }
 
 /// A view of a topology that keeps only the substances a question depends
 /// on, and of any course over it.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lens {
     topology: Topology,
     /// Kept substances, ascending, by their index in the whole topology.
@@ -167,6 +180,9 @@ impl Topology {
                 .filter_map(|&held| place(held))
                 .collect(),
             gauged: self.gauged,
+            pressor: self
+                .pressor
+                .and_then(|(driver, rates)| Some((place(driver)?, rates))),
         };
         Lens {
             topology,
@@ -233,6 +249,10 @@ impl Lens {
                         rate,
                     },
                     Event::Regime(index) => Event::Regime(index),
+                    Event::Pressor(links) => {
+                        self.topology.pressor?;
+                        Event::Pressor(links)
+                    }
                 };
                 Some((due, event))
             })
@@ -283,6 +303,8 @@ pub enum Event<R> {
     Infusion { species: usize, rate: R },
     /// The coefficients become those of the indexed regime.
     Regime(usize),
+    /// Initial effect and tolerance site concentrations, in micromoles per litre.
+    Pressor([R; 2]),
 }
 
 /// Everything that happens to one body: its regimes and its dated events.
@@ -425,6 +447,7 @@ impl<'a, R: Real> Body<'a, R> {
             routes,
             occupants,
             gauged,
+            pressor,
         } = self.topology;
         let regime = self.regime;
         let enzyme = self.topology.enzyme();
@@ -449,6 +472,12 @@ impl<'a, R: Real> Body<'a, R> {
         rate[self.topology.cleared()] = cleared;
         for (rate, infusion) in rate.iter_mut().zip(&self.infusion) {
             *rate += *infusion;
+        }
+        if let Some((driver, rates)) = *pressor {
+            let plasma = concentration(driver);
+            for (slot, speed) in self.topology.pressure_slots().into_iter().zip(rates) {
+                rate[slot] = (plasma - state[slot]).scale(speed);
+            }
         }
         if *gauged {
             for substance in 0..*species {
@@ -613,6 +642,11 @@ pub fn integrate<R: Real>(
                 Event::Bolus { species, amount } => state[species] += amount,
                 Event::Infusion { species, rate } => body.infusion[species] = rate,
                 Event::Regime(regime) => body.enter(&course.regimes[regime]),
+                Event::Pressor(links) => {
+                    for (slot, value) in topology.pressure_slots().into_iter().zip(links) {
+                        state[slot] = value;
+                    }
+                }
             }
             for buffer in stage.iter_mut().chain([&mut probe, &mut next]) {
                 buffer.resize(state.len(), R::ZERO);

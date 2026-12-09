@@ -38,6 +38,7 @@ const FACTORS: &str = "factors.toml";
 const VEHICLES: &str = "vehicles.toml";
 const SOURCES: &str = "sources.toml";
 const ASSUMPTIONS: &str = "assumptions.toml";
+const RESPONSE: &str = "response.toml";
 const STUDIES: &str = "studies/";
 
 /// Why a ledger cannot be used.
@@ -142,7 +143,7 @@ pub enum Domain {
 /// The revision of the kinetics, the model and the forge's likelihood. Raise
 /// it with any change to them that changes what a posterior means: the seal
 /// covers it, so every posterior forged before turns stale.
-const SYNTHESIS: &[u8] = b"synthesis/3";
+const SYNTHESIS: &[u8] = b"synthesis/4";
 
 /// SHA-256 over what decides a posterior: the structure, the factors, the
 /// studies, and the revision of the synthesis. A posterior forged under one
@@ -192,6 +193,7 @@ impl fmt::Debug for Seal {
 #[derive(Debug)]
 pub struct Ledger {
     pub reference: Reference,
+    pub response: Response,
     pub enzyme: Enzyme,
     pub size: Size,
     pub variability: Variability,
@@ -227,6 +229,32 @@ struct Vehicles {
 struct Sources {
     #[serde(default)]
     source: Vec<Source>,
+}
+
+/// Published response parameters, not part of the kinetics likelihood.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Response {
+    pub driver: Name<Substance>,
+    pub source: Name<Source>,
+    pub at: String,
+    pub quote: String,
+    pub calibration: Calibration,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Calibration {
+    pub rates_per_hour: [f64; 2],
+    pub slope_mmhg_per_mg_l: f64,
+    pub half_mg_l: f64,
+}
+
+impl Calibration {
+    /// Change in mean arterial pressure (mmHg) from linked concentrations in mg/L.
+    pub(crate) fn change(self, effect: f64, tolerance: f64) -> f64 {
+        self.slope_mmhg_per_mg_l * effect / (1.0 + tolerance / self.half_mg_l)
+    }
 }
 
 #[derive(Deserialize)]
@@ -267,12 +295,15 @@ impl Ledger {
                 let (source, study) = file.part();
                 sources.push(source);
                 studies.push(study);
-            } else if ![STRUCTURE, FACTORS, VEHICLES, SOURCES, ASSUMPTIONS].contains(&path) {
+            } else if ![STRUCTURE, FACTORS, VEHICLES, SOURCES, ASSUMPTIONS, RESPONSE]
+                .contains(&path)
+            {
                 return Err(Fault::Stray { path: path.into() });
             }
         }
         let ledger = Self {
             reference: structure.reference,
+            response: required(leaves, RESPONSE)?,
             enzyme: structure.enzyme,
             size: structure.size,
             variability: structure.variability,

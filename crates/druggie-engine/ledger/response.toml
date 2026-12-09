@@ -1,0 +1,8 @@
+driver = "caffeine"
+source = "shi1993"
+at = "p. 8, Eq. 1; p. 10, Table II, Strategy I typical values (the percentages in parentheses are interindividual CVs, not parameter errors)."
+quote = "ke0 1.73 (54.6); ktol 0.72 (87.9); S 20.60 (54.8); T50 0.24 (37.4)."
+[calibration]
+rates_per_hour = [1.73, 0.72]
+slope_mmhg_per_mg_l = 20.60
+half_mg_l = 0.24

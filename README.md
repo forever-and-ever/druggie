@@ -5,8 +5,9 @@ How much of what you took is still in you, with honest error bars.
 Druggie is a pharmacokinetic calculator for people who want the whole
 picture: every Substance an intake becomes, every Factor known to change how
 fast it leaves, and a band rather than a line, with the band's width traced to
-its causes. Version 0 covers caffeine and the three dimethylxanthines the body
-makes from it: paraxanthine, theobromine and theophylline. It describes
+its causes. It covers caffeine, its three dimethylxanthine metabolites, and parent ephedrine
+from immediate-release oral ephedrine sulphate. Enter the labelled salt mass;
+the graph reports ephedrine base. It describes
 adults. It is not medical advice and it does not tell anyone what to take.
 
 ## What it does
@@ -14,14 +15,18 @@ adults. It is not medical advice and it does not tell anyone what to take.
 - Logs intakes by Vehicle (brewed coffee, espresso, tea, cola, energy drink,
   or a Substance by the milligram) and draws, on the Scope, what remains over
   the hours before and after now.
-- Keeps a Routine instead, if you choose: each intake at a time of day, every
-  day or every few days. The Scope then draws one Cycle of it, by time of day,
-  as it settles after weeks of keeping it.
+- Repeats Rituals indefinitely in both directions. LOG overlays dated intakes
+  on that background; ROUTINE shows one settled Cycle without dated intakes.
+  For multi-day Cycles, set which day falls today with the − and + controls.
 - Zooms the Scope in time under the wheel or a pinch and moves it by drag;
   BACK TO NOW returns it to the present, and SHOW ALL to a Routine's whole
   Cycle.
 - Shows amount in the body (mg) or plasma concentration (mg/L), as a median
   with 50 % and 90 % bands across simulated Twins.
+- Shows a separate CAFFEINE ΔMAP trace: a published population model of the
+  change in mean arterial pressure after caffeine intake, including acute
+  tolerance. It is not a prediction of your blood pressure or of the effect
+  of ephedrine, alone or with caffeine.
 - Takes the subject's sex, age and weight, and dated Factors: smoking, the
   contraceptive pill, fluvoxamine, cimetidine, cirrhosis. A Factor that begins or ends moves the enzyme over days, as it does
   in the body.

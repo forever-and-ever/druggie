@@ -99,6 +99,44 @@ fn a_settled_body_under_its_mean_inflow_stays_put() {
     }
 }
 
+/// At a step in plasma caffeine the two links have independent analytic
+/// solutions. This checks their order, units and the published MAP transform.
+#[test]
+fn a_step_in_plasma_separates_the_acute_effect_from_tolerance() -> Result<(), crate::ledger::Fault>
+{
+    let ledger = crate::ledger::Ledger::embedded()?;
+    let fit = ledger.response.calibration;
+    let topology = Topology::new(1, vec![], &[]).with_pressor(0, fit.rates_per_hour);
+    let volume = 40.0;
+    let mg_per_umol =
+        ledger.substances[ledger.substances.place(&ledger.response.driver)].molar_mass / 1000.0;
+    let course = Course {
+        start: 0.0,
+        enzyme: 1.0,
+        regimes: vec![regime(&[volume], &[], &[])],
+        events: vec![(
+            0.0,
+            Event::Bolus {
+                species: 0,
+                amount: 3.0 * volume / mg_per_umol,
+            },
+        )],
+    };
+    let grid = [0.0_f64, 0.5, 1.0, 24.0];
+    for (t, state) in grid
+        .into_iter()
+        .zip(trace(&topology, &course, &grid, TIGHT))
+    {
+        let [effect, tolerance] = topology
+            .pressure_slots()
+            .map(|slot| state[slot] * mg_per_umol);
+        let want = 20.60 * 3.0 * (1.0 - (-1.73 * t).exp())
+            / (1.0 + 3.0 * (1.0 - (-0.72 * t).exp()) / 0.24);
+        close(fit.change(effect, tolerance), want, 1e-8);
+    }
+    Ok(())
+}
+
 /// Depot to parent to metabolite with first-order steps has a closed form.
 /// The second dose arrives after the first depot is spent, so the course also
 /// crosses a depot retirement.

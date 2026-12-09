@@ -154,17 +154,57 @@ base and a companion is the variance owned by the layers they share. The
 shares are named EVIDENCE (the posterior), YOU (the person), PRODUCT and
 OCCASION.
 
-A Routine is read at its steady state. Its case repeats every Ritual over a
-settling span of whole Cycles, at least 21 days and four of its longest
-interval, and is read only over the final Cycle. Started empty, a body that
-clears caffeine over days, as under fluvoxamine, is still filling at the end
-of any span the application can afford: the 95 % bound falls about a tenth
-short after three weeks. So each Twin starts at the settled load of its
-expected dosing, the amounts at which every substance's elimination balances
-one Cycle's mean inflow, with the Twin's product in hand and each serving's
-noise at its mean (`kinetics::settled_load`). From that seat three weeks leave
-every drawn quantile within about 1 % of a 150-day run, and a weekly dose
-under fluvoxamine within 2 %.
+For each Twin a Cycle repeats its serving strengths and absorption rates.
+Each dose leaves a geometric series of gut remnants at the cycle boundary.
+The solver sums those series and iterates the Cycle's nonlinear plasma
+trajectory from the mean-inflow equilibrium until the final and initial
+amounts agree within 1e-7 relative to 1 µmol plus the amount. Only the
+settled Cycle is displayed. The dated view starts on a repeating background
+before the displayed interval and replays the local-clock schedule, dated
+Factors and one-off intakes together. One-off doses never enter the Cycle.
+
+### Oral ephedrine sulphate
+
+Enter the anhydrous sulphate salt mass, not the free base or hydrochloride.
+Two moles of ephedrine per mole of sulphate give 0.77113 mg of parent base
+per mg of salt. The ephedrine Trace excludes norephedrine. Renal clearance
+is predominant: urine pH and impaired kidney function can move the tail
+substantially. Neither is quantified here. The pharmaceutical exposure
+parameters are literature priors, not an independent fit to concentration
+observations. Sources: [Csajka et al., Table 3 and Results](https://doi.org/10.1111/j.1365-2125.2005.02254.x)
+and [Persky et al., Table 3](https://doi.org/10.1111/j.1365-2125.2003.02062.x).
+As a scale check, the reference parameters for 25 mg sulphate imply a peak
+of 75.5 µg/L at 1.44 h and 6.1 µg/L at 24 h. The pharmaceutical curve in
+Csajka Fig. 4 peaks near 70 µg/L and reaches roughly 6 µg/L at 24 h. This
+checks normalization against the source cohort, not predictive coverage.
+Drawing ephedrine and caffeine together does not model their interaction.
+
+### Caffeine response
+
+The ΔMAP Trace illustrates change from baseline **mean arterial pressure** in
+[Shi et al. (1993)](https://doi.org/10.1038/clpt.1993.3), not systolic
+pressure or subjective stimulation. For plasma caffeine C in mg/L, the effect
+site and tolerance site follow dX/dt = k(C − X). Eq. 1 and Table II (Strategy I)
+give k = 1.73 and 0.72 per hour respectively, and
+ΔMAP = 20.60 × X_effect / (1 + X_tolerance / 0.24) mmHg. With constant
+C = 3 mg/L, the typical model settles at +4.58 mmHg, not zero. This is acute
+tolerance on an hours scale, not an estimate of long-term adaptation.
+
+Both sites integrate with each Twin's actual concentration trajectory. On a
+Cycle the first-order site map is x ↦ exp(−kP)x + b, so its starting value is
+b/(1 − exp(−kP)), where b is its final value from zero over the settled
+kinetics of period P. The displayed line is the pointwise median, with
+fixed published response coefficients; there is no personal pressure band.
+The reported CVs describe between-person differences, not parameter errors.
+
+The fit used seven male habitual coffee drinkers who smoked, studied after
+abstinence. The repeated-dose arm was intravenous; later coffee schedules
+were simulations. Repeated oral studies found both residual and near-complete
+tolerance ([Lovallo et al.](https://pubmed.ncbi.nlm.nih.gov/14967827/);
+[Robertson et al.](https://doi.org/10.1172/JCI110124)). Neither a parent-only
+causal mechanism nor the accuracy of this extrapolation to a settled Routine is
+established. Ephedrine contributes nothing to this *caffeine* response plot;
+that does not mean it has no cardiovascular effect.
 
 ## Known tensions
 
@@ -189,6 +229,5 @@ under fluvoxamine within 2 %.
 - A blocker on the `catalysis` channel multiplies enzyme speed by one number
   at any caffeine level; a competitive blocker loses grip as caffeine rises.
 - Effects on one channel multiply. Almost no source tests a combination.
-- A Routine's Twins start at their mean load, not at a draw from the scatter
-  that earlier servings would have left; a Twin slow enough to remember three
-  weeks of servings shows a band slightly too narrow.
+- A Cycle repeats the same within-Twin serving on the corresponding day of each
+  Cycle. Real variation from one Cycle to the next is not a periodic input.

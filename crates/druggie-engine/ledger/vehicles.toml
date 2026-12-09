@@ -79,3 +79,12 @@ absorption = "solid"
 serving = { noun = "mg", usual = 200.0, step = 50.0 }
 content = [{ substance = "theophylline", milligrams = { exactly = 1.0 } }]
 because = "An immediate-release theophylline tablet. The printed amount is taken as exact. Slow-release tablets are absorbed over many hours and are not represented."
+
+[[vehicle]]
+id = "ephedrine-sulphate"
+name = "Ephedrine sulphate (immediate-release)"
+absorption = "ephedrine-oral"
+serving = { noun = "mg sulphate", usual = 1.0, step = 1.0 }
+content = [{ substance = "ephedrine", milligrams = { exactly = 0.77113 } }]
+because = "Enter the labelled mass of oral ephedrine sulphate, not hydrochloride or base. DailyMed §11: ‘sulfate (2:1) (salt)’ and ‘428.54 g/mol’; the base fraction is 2 × 165.23 / 428.54. The Scope reports parent base."
+sources = ["sulfate-label"]

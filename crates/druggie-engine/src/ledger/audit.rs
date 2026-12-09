@@ -10,6 +10,25 @@ use super::{
 
 pub(super) fn audit(ledger: &Ledger) -> Result<(), Fault> {
     structure(ledger)?;
+    let response = &ledger.response;
+    ledger
+        .substances
+        .require(&response.driver, "pressor response")?;
+    ledger
+        .sources
+        .require(&response.source, "pressor response")?;
+    let calibration = response.calibration;
+    demand(
+        calibration
+            .rates_per_hour
+            .into_iter()
+            .chain([calibration.slope_mmhg_per_mg_l, calibration.half_mg_l])
+            .all(positive)
+            && said(&response.at)
+            && said(&response.quote),
+        "pressor response",
+        "requires positive response parameters and a printed location and fragment",
+    )?;
     ledger.sources.iter().try_for_each(source)?;
     ledger
         .factors

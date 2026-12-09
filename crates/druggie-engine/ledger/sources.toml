@@ -43,3 +43,41 @@ year = 1999
 pmid = "10376760"
 basis = "abstract"
 artifact = "6d2cc473ba8ea8606651d9d40dca636f38a20c47266712777d6854932f7aeec7"
+
+[[source]]
+id = "persky2004"
+citation = "Persky AM, Berry NS, Pollack GM, Brouwer KLR. Modelling the cardiovascular effects of ephedrine. Br J Clin Pharmacol. 57:552–562."
+year = 2004
+doi = "10.1111/j.1365-2125.2003.02062.x"
+basis = "full_text"
+artifact = "ef1c192293e5ff7158e0b7695f0cd12fb0fc1808874bf5e4fd37ec337dd126be"
+
+[[source]]
+id = "csajka2005"
+citation = "Csajka C, Haller CA, Benowitz NL, Verotta D. Mechanistic pharmacokinetic modelling of ephedrine, norephedrine and caffeine in healthy subjects. Br J Clin Pharmacol. 59:335–345."
+year = 2005
+doi = "10.1111/j.1365-2125.2005.02254.x"
+basis = "full_text"
+artifact = "164adab2c65a26b8432a830b06c6f6f6cf0307e726e9aafaa3a97e6bc6061a2d"
+
+[[source]]
+id = "sulfate-label"
+citation = "Ephedrine Sulfate Injection, USP. DailyMed prescribing information, section 11."
+year = 2026
+basis = "full_text"
+artifact = "64bf710a77eb7af4f95fcf2d2c65f0944088a737a95fcfd08b81c0fbac621ad9"
+
+[[source]]
+id = "medsafe2020"
+citation = "Medsafe. Ephedrine Hydrochloride 30 mg/mL Solution for Injection. New Zealand Data Sheet, version 1.2, section 5.2."
+year = 2020
+basis = "full_text"
+artifact = "234d3d266d5737a268cf9557ecd0fedaa1d4a3f66253b6f92a50c753aa01fc25"
+
+[[source]]
+id = "shi1993"
+citation = "Shi J, Benowitz NL, Denaro CP, Sheiner LB. Pharmacokinetic-pharmacodynamic modeling of caffeine: tolerance to pressor effects. Clin Pharmacol Ther. 1993;53:6–14. Equation 1 and Table II, Strategy I; published text from the coauthor's public copy."
+year = 1993
+doi = "10.1038/clpt.1993.3"
+pmid = "8422743"
+basis = "full_text"

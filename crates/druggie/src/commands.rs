@@ -63,10 +63,10 @@ const EDICTS: [CommandSpec<Edict, Context>; 5] = [
     CommandSpec::new(
         Edict::SwapReading,
         "scope.swap_reading",
-        "Swap amount and concentration",
+        "Cycle graph reading",
         CommandScope::Context(Context::Scope),
     )
-    .with_detail("Draws milligrams in the body, or milligrams per litre of plasma.")
+    .with_detail("Cycles through amount, plasma concentration and the caffeine pressure response.")
     .with_default_shortcuts(&SWAP_READING),
     CommandSpec::new(
         Edict::ResetView,

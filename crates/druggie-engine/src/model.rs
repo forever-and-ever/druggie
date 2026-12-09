@@ -245,6 +245,10 @@ pub struct Model {
     clearance_exponent: Quantity,
     volume_exponent: Quantity,
     plain: Topology,
+    /// Runtime-only response observer; absent from the likelihood.
+    pub(crate) pressor: Topology,
+    pub(crate) caffeine: usize,
+    pub(crate) calibration: crate::ledger::Calibration,
     traced: Topology,
 }
 
@@ -451,6 +455,7 @@ impl Model {
             }
         }
         let species = ledger.substances.len();
+        let caffeine = ledger.substances.place(&ledger.response.driver);
         let occupant = ledger.substances.place(&ledger.enzyme.occupant);
         let shadows = edges.iter().map(|edge| Edge {
             source: edge.source + species,
@@ -499,6 +504,10 @@ impl Model {
             reference_weight: ledger.reference.weight_kg,
             clearance_exponent,
             volume_exponent,
+            pressor: Topology::new(species, edges.clone(), &[occupant])
+                .with_pressor(caffeine, ledger.response.calibration.rates_per_hour),
+            caffeine,
+            calibration: ledger.response.calibration,
             plain: Topology::new(species, edges, &[occupant]),
             traced,
         }

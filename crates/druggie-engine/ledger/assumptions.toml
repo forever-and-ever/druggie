@@ -32,7 +32,7 @@ stake = "After days of heavy intake, when paraxanthine has built up, clearance m
 id = "sinks"
 title = "Second-generation metabolites leave the model"
 domain = "remit"
-statement = "Methyluric acids, methylxanthines with one methyl group, and the acetylated uracils formed from the four modelled substances are not tracked."
+statement = "Methyluric acids, methylxanthines with one methyl group, and the acetylated uracils formed from the four methylxanthines are not tracked."
 stake = "Nothing is drawn for them. None is known to act at the concentrations reached."
 
 [[assumption]]
@@ -148,3 +148,25 @@ title = "The bands are not tested on people"
 domain = "remit"
 statement = "A band is the model's own uncertainty, moment by moment. No measured curve of a person the model was not fitted to has yet been set against it."
 stake = "The stated 50 % and 90 % may hold more or fewer real people than that, most of all at peaks, under repeated intake, and in groups few studies sampled."
+
+[[assumption]]
+id = "ephedrine-exposure"
+title = "Ephedrine represents the parent drug at typical renal function"
+domain = "remit"
+statement = "Immediate-release oral sulphate is modelled without absorption lag, drug interactions, urine pH or renal impairment. Only parent ephedrine is tracked. Size and between-person scaling use the shared adult model."
+stake = "Medsafe §5.2 reports a half-life of 3 h at urinary pH 5 versus approximately 6 h at 6.3. Impaired renal clearance can prolong exposure. Csajka Table 3 reports a 16.7-minute absorption lag and slower absorption with caffeine. Early peaks and individual tails may be wrong; combining traces does not predict combined cardiovascular effects."
+
+
+[[assumption]]
+id = "cycle-repeat"
+title = "Each Twin repeats its Cycle"
+domain = "physiology"
+statement = "A Ritual varies between Twins and between occurrences within a Cycle; the corresponding serving in every Cycle repeats exactly for a given Twin."
+stake = "This gives a well-defined periodic steady state, not the full range of histories in someone whose intake varies from week to week."
+
+[[assumption]]
+id = "pressor-response"
+title = "Caffeine ΔMAP is a population-model illustration"
+domain = "remit"
+statement = "Mean arterial pressure change follows the typical acute caffeine response of Shi et al. Baseline blood pressure is not predicted. The curve uses only simulated plasma caffeine and fixes the response parameters across Twins."
+stake = "Seven men contributed to the fit. No settled oral Routine was validated, and habitual users differ in their blood pressure responses. The curve is not a personal pressure reading, systolic change, stimulant equivalence or measure of safety."

@@ -10,6 +10,7 @@ it.
 - `structure.toml`: the reference adult, Substances, Routes, the enzyme,
   absorption classes, size laws, spreads; each a prior with its reasoning and
   Sources.
+- `response.toml`: published caffeine ΔMAP coefficients, endpoint and source; these describe a response to exposure, not evidence for the kinetic fit.
 - `factors.toml`: the census of Factors. A Factor has Levels and one Ruling
   for each channel it was examined on.
 - `vehicles.toml`: what a serving of each Vehicle carries, with its spread

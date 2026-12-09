@@ -19,25 +19,53 @@ const BUDGET_ROWS: f32 = 4.0;
 const SWATCH: f32 = 0.5;
 const INSET: f32 = 0.75;
 
+/// A distinct phosphor for each supported Substance.
+pub const fn phosphor(substance: usize) -> Phosphor {
+    if substance == Phosphor::SWEEPS.len() {
+        Phosphor::Pale
+    } else {
+        Phosphor::sweep(substance)
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum Scale {
+    Exposure(Reading),
+    Pressure,
+}
+impl Scale {
+    fn band(self, outlook: &Outlook, substance: usize, at: usize) -> [f32; 5] {
+        match self {
+            Self::Exposure(read) => outlook.bands[substance].of(read)[at],
+            Self::Pressure => [outlook.pressure[at]; 5],
+        }
+    }
+}
+
 /// The unit a reading is written in.
-const fn unit(reading: Reading) -> &'static str {
+const fn unit(reading: Scale) -> &'static str {
     match reading {
-        Reading::Amount => "mg",
-        Reading::Concentration => "mg/L",
+        Scale::Pressure => "mmHg",
+        Scale::Exposure(Reading::Amount) => "mg",
+        Scale::Exposure(Reading::Concentration) => "mg/L",
     }
 }
 
 /// A value to the decimal places its reading is read to: one more below ten.
-fn figure(value: f32, reading: Reading) -> String {
+fn figure(value: f32, reading: Scale) -> String {
     let places = match reading {
-        Reading::Amount => 0,
-        Reading::Concentration => 1,
+        Scale::Pressure | Scale::Exposure(Reading::Amount) => 0,
+        Scale::Exposure(Reading::Concentration) if value < 0.1 => 2,
+        Scale::Exposure(Reading::Concentration) => 1,
     } + usize::from(value < 10.0);
     format!("{value:.places$}")
 }
 
 /// A band in words: its median with the unit, then its outer bounds.
-pub fn written(band: [f32; 5], reading: Reading) -> String {
+pub fn written(band: [f32; 5], reading: Scale) -> String {
+    if reading == Scale::Pressure {
+        return format!("{:.1} mmHg", band[2]);
+    }
     let [low, _, median, _, high] = band.map(|value| figure(value, reading));
     format!("{median} {}  [{low} to {high}]", unit(reading))
 }
@@ -66,9 +94,22 @@ pub struct Limits {
 
 impl Limits {
     /// About the present, back to a day before the earliest intake.
-    pub fn dated(home: Window, now: Timestamp, earliest: Option<Timestamp>) -> Self {
+    pub fn dated(
+        home: Window,
+        now: Timestamp,
+        earliest: Option<Timestamp>,
+        recurring: bool,
+    ) -> Self {
         let left_h = earliest.map_or(home.left_h, |at| home.left_h.min(home.hours(at) - LEAD_H));
         let right_h = home.hours(now) + *crate::configuration::AHEAD.end();
+        let (left_h, right_h) = if recurring {
+            (
+                home.hours(Timestamp::MIN) + 24.0 * 366.0,
+                home.hours(Timestamp::MAX) - 24.0 * 366.0,
+            )
+        } else {
+            (left_h, right_h)
+        };
         let span_h = right_h - left_h;
         Self {
             bounds: Window {
@@ -236,7 +277,7 @@ pub struct Scope<'a> {
     pub axis: Axis<'a>,
     /// Per substance: its abbreviation and whether its Trace is drawn.
     pub traces: &'a [(&'a str, bool)],
-    pub reading: Reading,
+    pub reading: Scale,
     /// When intakes are taken.
     pub marks: &'a [Timestamp],
 }
@@ -344,14 +385,18 @@ impl Scope<'_> {
             shown
                 .iter()
                 .flat_map(|&substance| {
-                    &samples.outlook.bands[substance].of(self.reading)[samples.near.clone()]
+                    samples
+                        .near
+                        .clone()
+                        .map(move |at| self.reading.band(samples.outlook, substance, at))
                 })
                 .map(|band| band[4])
                 .fold(0.0, f32::max)
         });
         let floor = match self.reading {
-            Reading::Amount => 50.0,
-            Reading::Concentration => 1.0,
+            Scale::Pressure => 1.0,
+            Scale::Exposure(Reading::Amount) => 50.0,
+            Scale::Exposure(Reading::Concentration) => 0.01,
         };
         let step = stride(peak.max(floor) * 1.08, 5.0);
         let frame = Frame {
@@ -506,8 +551,12 @@ impl Scope<'_> {
                 pos2(plot.left() - 8.0, y),
                 Align2::RIGHT_CENTER,
                 match self.reading {
-                    Reading::Amount => format!("{level:.0}"),
-                    Reading::Concentration => format!("{level:.1}"),
+                    Scale::Exposure(Reading::Amount) => format!("{level:.0}"),
+                    Scale::Exposure(Reading::Concentration) if step < 0.01 => format!("{level:.3}"),
+                    Scale::Exposure(Reading::Concentration) if step < 0.1 => format!("{level:.2}"),
+                    Scale::Pressure | Scale::Exposure(Reading::Concentration) => {
+                        format!("{level:.1}")
+                    }
                 },
                 TypeRole::Annotation,
                 legend,
@@ -586,7 +635,7 @@ impl Scope<'_> {
         } else {
             0.45
         };
-        let bands = outlook.bands[substance].of(self.reading);
+
         let curve = |level: usize| -> Vec<Pos2> {
             samples
                 .near
@@ -594,14 +643,24 @@ impl Scope<'_> {
                 .map(|index| {
                     pos2(
                         frame.x(outlook.grid[index] + samples.offset_h),
-                        frame.y(bands[index][level]),
+                        frame.y(self.reading.band(outlook, substance, index)[level]),
                     )
                 })
                 .collect()
         };
+        if self.reading == Scale::Pressure {
+            screen.sweep(&Sweep {
+                phosphor: phosphor(substance),
+                intensity,
+                line: &curve(2),
+                inner: None,
+                outer: None,
+            });
+            return;
+        }
         let [outer_low, inner_low, median, inner_high, outer_high] = [0, 1, 2, 3, 4].map(curve);
         screen.sweep(&Sweep {
-            phosphor: Phosphor::sweep(substance),
+            phosphor: phosphor(substance),
             intensity,
             line: &median,
             inner: Some([&inner_low, &inner_high]),
@@ -649,11 +708,11 @@ impl Scope<'_> {
             ));
         }
         for &substance in shown {
-            let bands = outlook.bands[substance].of(self.reading);
+            let limits = [low, high].map(|at| self.reading.band(outlook, substance, at));
             let band = std::array::from_fn(|level| {
-                (bands[high][level] - bands[low][level]).mul_add(mixing, bands[low][level])
+                (limits[1][level] - limits[0][level]).mul_add(mixing, limits[0][level])
             });
-            let phosphor = Phosphor::sweep(substance);
+            let phosphor = phosphor(substance);
             screen.bead(pos2(x, frame.y(band[2])), phosphor);
             lines.push(screen.letter(
                 format!(
@@ -666,7 +725,10 @@ impl Scope<'_> {
             ));
         }
         let budget = shown.first().and_then(|&substance| {
-            let budget = outlook.budget.as_ref()?[substance].of(self.reading)[at]?;
+            let Scale::Exposure(read) = self.reading else {
+                return None;
+            };
+            let budget = outlook.budget.as_ref()?[substance].of(read)[at]?;
             Some(Apportionment::set(screen, self.traces[substance].0, budget))
         });
         #[expect(
@@ -797,7 +859,7 @@ mod tests {
             left_h: -12.0,
             span_h: 36.0,
         };
-        let limits = Limits::dated(home, now, Some(Timestamp::from_second(-96 * 3600)?));
+        let limits = Limits::dated(home, now, Some(Timestamp::from_second(-96 * 3600)?), false);
         let mut view = Viewport::default();
         let pivot = 0.7;
         let close = |actual: f64, wanted: f64| {
