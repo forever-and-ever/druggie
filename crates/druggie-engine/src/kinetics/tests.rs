@@ -48,6 +48,57 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
+/// A body seated at its settled load under a steady inflow of the same mean
+/// stays where it was seated, with the enzyme well crowded.
+#[test]
+fn a_settled_body_under_its_mean_inflow_stays_put() {
+    let topology = Topology::new(
+        2,
+        vec![
+            Edge {
+                source: 0,
+                product: Some(1),
+            },
+            Edge {
+                source: 0,
+                product: None,
+            },
+            Edge {
+                source: 1,
+                product: None,
+            },
+        ],
+        &[0],
+    );
+    let mut regime = regime::<f64>(&[42.0, 50.0], &[6.0, 0.0, 3.0], &[0.4, 1.1, 2.0]);
+    regime.occupancy = 0.15;
+    let inflow = [40.0, 5.0];
+    let load = settled_load(&topology, &regime, 1.0, &inflow);
+    assert!(
+        regime.occupancy * load[0] / 42.0 > 0.5,
+        "the enzyme must be crowded for the case to test anything"
+    );
+    let seated = load
+        .iter()
+        .enumerate()
+        .map(|(species, &amount)| (0.0, Event::Bolus { species, amount }));
+    let fed = inflow
+        .iter()
+        .enumerate()
+        .map(|(species, &rate)| (0.0, Event::Infusion { species, rate }));
+    let course = Course {
+        enzyme: 1.0,
+        start: 0.0,
+        regimes: vec![regime],
+        events: seated.chain(fed).collect(),
+    };
+    for state in trace(&topology, &course, &hourly(48), TIGHT) {
+        for (held, settled) in state.iter().zip(&load) {
+            close(*held, *settled, 1e-6 * settled);
+        }
+    }
+}
+
 /// Depot to parent to metabolite with first-order steps has a closed form.
 /// The second dose arrives after the first depot is spent, so the course also
 /// crosses a depot retirement.

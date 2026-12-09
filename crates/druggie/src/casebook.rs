@@ -363,6 +363,7 @@ impl Casebook {
             grid: (0..=segments)
                 .map(|reading| left + window.span_h * (f64::from(reading) / f64::from(segments)))
                 .collect(),
+            cycle_h: None,
         };
         (case, strays)
     }

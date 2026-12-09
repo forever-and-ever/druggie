@@ -154,6 +154,18 @@ base and a companion is the variance owned by the layers they share. The
 shares are named EVIDENCE (the posterior), YOU (the person), PRODUCT and
 OCCASION.
 
+A routine is read at its steady state. Its case repeats every Ritual over a
+settling span of whole cycles, at least 21 days and four of its longest
+interval, and is read only over the final cycle. Started empty, a body that
+clears caffeine over days, as under fluvoxamine, is still filling at the end
+of any span the application can afford: the 95 % bound falls about a tenth
+short after three weeks. So each Twin starts at the settled load of its
+expected dosing, the amounts at which every substance's elimination balances
+one cycle's mean inflow, with the Twin's product in hand and each serving's
+noise at its mean (`kinetics::settled_load`). From that seat three weeks leave
+every drawn quantile within about 1 % of a 150-day run, and a weekly dose
+under fluvoxamine within 2 %.
+
 ## Known tensions
 
 - A band is the model's own uncertainty. No finding is withheld, and no
@@ -177,3 +189,6 @@ OCCASION.
 - A blocker on the `catalysis` channel multiplies enzyme speed by one number
   at any caffeine level; a competitive blocker loses grip as caffeine rises.
 - Effects on one channel multiply. Almost no source tests a combination.
+- A routine's Twins start at their mean load, not at a draw from the scatter
+  that earlier servings would have left; a Twin slow enough to remember three
+  weeks of servings shows a band slightly too narrow.

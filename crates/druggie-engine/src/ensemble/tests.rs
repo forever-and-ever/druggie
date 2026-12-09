@@ -26,6 +26,7 @@ fn an_added_draught_moves_nothing_before_it_and_no_other_noise() -> Result<(), F
         episodes: Vec::new(),
         draughts: vec![first],
         grid: (0..=24).map(|half| f64::from(half) * 0.5).collect(),
+        cycle_h: None,
     };
     let mut joined = alone.clone();
     joined.draughts.push(Draught {

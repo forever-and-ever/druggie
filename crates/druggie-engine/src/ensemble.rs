@@ -11,7 +11,7 @@ use std::{array, f64::consts::TAU};
 use rayon::prelude::*;
 
 use crate::{
-    kinetics::{Stepping, integrate},
+    kinetics::{Course, Event, Stepping, integrate, settled_load},
     model::{Entrance, Episode, Intake, Model, Person, Scenario},
     posterior::Posterior,
     scalar::{Lanes, Real},
@@ -33,13 +33,19 @@ pub const LEVELS: [f64; 5] = [0.05, 0.25, 0.5, 0.75, 0.95];
 /// One subject's situation on a clock of hours.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {
-    /// The hour the bodies start, holding nothing; no draught precedes it.
+    /// The hour the bodies start; no draught precedes it. They hold nothing
+    /// unless `cycle_h` seats them.
     pub start: f64,
     pub weight_kg: f64,
     pub episodes: Vec<Episode>,
     pub draughts: Vec<Draught>,
     /// Ascending hours, none before `start`, at which the Twins are read.
     pub grid: Vec<f64>,
+    /// The period, in hours from `start`, with which the draughts repeat. Each
+    /// body then starts holding the settled load of its expected dosing over
+    /// one period, so that it reaches its steady state sooner than from
+    /// empty.
+    pub cycle_h: Option<f64>,
 }
 
 /// Servings of one vehicle taken at one time.
@@ -207,22 +213,37 @@ fn run(
         volume: (spread.volume * draw(person, 2) + spread.build * draw(person, 4)).exp(),
     };
     let mut intakes = Vec::new();
+    // Micromoles per hour each substance is expected to reach plasma at, over
+    // one period of a repeating case.
+    let mut inflow = vec![Pack::ZERO; substances];
+    let period = case
+        .cycle_h
+        .map(|cycle_h| (case.start + cycle_h, cycle_h.recip()));
     for draught in &case.draughts {
         let carrier = &model.carriers()[draught.vehicle];
         let haste = (spread.occasion * draw(occasion, draught.key)).exp();
         for cargo in &carrier.cargo {
             let substance = cargo.substance as u64;
-            let strength = draw(product, ((draught.vehicle as u64) << 8) | substance)
-                .scale(cargo.product)
+            let held =
+                draw(product, ((draught.vehicle as u64) << 8) | substance).scale(cargo.product);
+            let strength = held
                 + draw(product, draught.key.rotate_left(8) ^ substance ^ (1 << 63))
                     .scale(cargo.serving);
+            let micromoles = model.micromoles(cargo.substance, cargo.milligrams * draught.servings);
+            if let Some((end, rate)) = period
+                && draught.at < end
+            {
+                // Over a steady state one serving's noise averages to its
+                // mean, e^{σ²/2}; the product in hand does not.
+                let expected = (held + Pack::lift(0.5 * cargo.serving * cargo.serving)).exp();
+                inflow[cargo.substance] +=
+                    expected.scale(micromoles * rate) * population.bioavailability[cargo.substance];
+            }
             intakes.push(Intake {
                 at: draught.at,
                 substance: cargo.substance,
                 labelled: false,
-                micromoles: strength
-                    .exp()
-                    .scale(model.micromoles(cargo.substance, cargo.milligrams * draught.servings)),
+                micromoles: strength.exp().scale(micromoles),
                 entrance: Entrance::Oral {
                     class: carrier.class,
                     fed: draught.fed,
@@ -231,7 +252,7 @@ fn run(
             });
         }
     }
-    let course = model.course(
+    let mut course = model.course(
         &population,
         &Scenario {
             start: case.start,
@@ -241,6 +262,9 @@ fn run(
             intakes: &intakes,
         },
     );
+    if period.is_some() {
+        seat(model, &mut course, &inflow);
+    }
     let held = amount.len() / (times * substances);
     integrate(
         model.topology(false),
@@ -265,6 +289,23 @@ fn run(
             }
         },
     );
+}
+
+/// Seat a body at the settled load of `inflow`, micromoles per hour of each
+/// substance reaching plasma.
+fn seat<R: Real>(model: &Model, course: &mut Course<R>, inflow: &[R]) {
+    let load = settled_load(
+        model.topology(false),
+        &course.regimes[0],
+        course.enzyme,
+        inflow,
+    );
+    let start = course.start;
+    let seated = load
+        .into_iter()
+        .enumerate()
+        .map(|(species, amount)| (start, Event::Bolus { species, amount }));
+    course.events = seated.chain(course.events.drain(..)).collect();
 }
 
 impl Raw {

@@ -463,6 +463,81 @@ impl<'a, R: Real> Body<'a, R> {
     }
 }
 
+/// The amount of each substance, micromoles, at which its elimination
+/// balances a steady `inflow` of micromoles per hour, under `regime` with the
+/// shared enzyme's activity at `enzyme`: the mean load of a body that has
+/// long kept the same average intake.
+///
+/// The occupant's own balance fixes how crowded the enzyme is; the rest is
+/// then linear along the routes.
+///
+/// # Panics
+///
+/// Panics when more than one substance occupies the enzyme, when a route
+/// forms the occupant, or when a substance has no route out.
+pub fn settled_load<R: Real>(
+    topology: &Topology,
+    regime: &Regime<R>,
+    enzyme: R,
+    inflow: &[R],
+) -> Vec<R> {
+    let Topology {
+        species,
+        routes,
+        occupants,
+        ..
+    } = topology;
+    assert!(
+        occupants.len() <= 1
+            && routes.iter().all(|edge| edge
+                .product
+                .is_none_or(|product| !occupants.contains(&product))),
+        "a settled load needs at most one occupant, fed by inflow alone"
+    );
+    assert!(
+        (0..*species).all(|substance| routes.iter().any(|edge| edge.source == substance)),
+        "every substance must have a route out"
+    );
+    let capacity = enzyme * regime.catalysis;
+    // The occupant's concentration c balances its inflow u against shared
+    // clearance S, crowded by c itself, and private clearance P:
+    // u = c (S a / (1 + q c) + P), the positive root of
+    // P q c² + (S a + P − u q) c − u = 0.
+    let crowd = occupants.first().map_or(R::ZERO, |&occupant| {
+        let (shared, private) = routes
+            .iter()
+            .zip(regime.shared.iter().zip(&regime.private))
+            .filter(|(edge, _)| edge.source == occupant)
+            .fold((R::ZERO, R::ZERO), |(shared, private), (_, (s, p))| {
+                (shared + *s, private + *p)
+            });
+        let (inflow, occupancy) = (inflow[occupant], regime.occupancy);
+        let linear = shared * capacity + private - inflow * occupancy;
+        (inflow + inflow)
+            / (linear + (linear * linear + (private * occupancy * inflow).scale(4.0)).sqrt())
+    });
+    let activity = capacity / (R::ONE + regime.occupancy * crowd);
+    // Given the activity each balance is linear; as many sweeps as there are
+    // substances settle every one along an acyclic route graph.
+    let mut load = vec![R::ZERO; *species];
+    for _ in 0..*species {
+        for substance in 0..*species {
+            let (mut gained, mut cleared) = (inflow[substance], R::ZERO);
+            for (route, edge) in routes.iter().enumerate() {
+                let clearance = regime.shared[route] * activity + regime.private[route];
+                if edge.source == substance {
+                    cleared += clearance;
+                }
+                if edge.product == Some(substance) {
+                    gained += clearance * load[edge.source] / regime.volume[edge.source];
+                }
+            }
+            load[substance] = gained * regime.volume[substance] / cleared;
+        }
+    }
+    load
+}
+
 /// Integrate `course` and report the state at each time of `grid`, which is
 /// ascending and does not precede the course's start.
 ///
