@@ -275,8 +275,12 @@ impl Druggie {
     /// The home Outlook also supplies the inspector's present reading,
     /// independent of where the Scope is pointed.
     fn ask(&mut self) {
-        self.home = Self::home_window(self.configuration.live(), Timestamp::now());
-        let (case, strays) = self.casebook.case(&self.ledger, self.home, &self.zone);
+        let now = Timestamp::now();
+        self.home = Self::home_window(self.configuration.live(), now);
+        let today = now.to_zoned_datetime(self.zone.clone()).date();
+        let (case, strays) = self
+            .casebook
+            .case(&self.ledger, self.home, &self.zone, today);
         self.strays = strays;
         self.census = self
             .casebook
@@ -306,8 +310,10 @@ impl Druggie {
             ctx.request_repaint_after(self.displaced_refresh - now);
             return;
         }
-        let window = scope::coverage(visible).rebased(Timestamp::now());
-        let (case, _) = self.casebook.case(&self.ledger, window, &self.zone);
+        let present = Timestamp::now();
+        let window = scope::coverage(visible).rebased(present);
+        let today = present.to_zoned_datetime(self.zone.clone()).date();
+        let (case, _) = self.casebook.case(&self.ledger, window, &self.zone, today);
         self.displaced_demand = Some(window);
         self.displaced_refresh = now + DISPLACED_REFRESH;
         self.displaced_oracle.ask(Demand {
@@ -379,7 +385,7 @@ impl Druggie {
             self.scribe.mark();
             self.serial += 1;
             self.displaced_demand = None;
-            if self.casebook.intake.is_empty() {
+            if self.casebook.is_blank() {
                 self.viewport.home();
             }
             self.ask();
@@ -476,7 +482,7 @@ impl Druggie {
             Mode::Ledger => {
                 dossier::show(ui, &self.ledger, &self.model, &self.digest, &mut self.water);
             }
-            Mode::Scope if self.casebook.intake.is_empty() => self.first_contact(ui),
+            Mode::Scope if self.casebook.is_blank() => self.first_contact(ui),
             Mode::Scope => {
                 let traces: Vec<(&str, bool)> = self
                     .ledger

@@ -6,13 +6,17 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use druggie_engine::{
     ensemble::{Case, Draught},
     ledger::{self, Implication, Ledger, Name, Route},
     model::Episode,
 };
-use jiff::{Timestamp, civil::Date, tz::TimeZone};
+use jiff::{
+    Timestamp,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use serde::{Deserialize, Serialize};
 
 /// Hours before the Scope's left edge from which intakes still count: long
@@ -24,6 +28,18 @@ const STEP_H: f64 = 1.0 / 12.0;
 const LEAST_SEGMENTS: f64 = 180.0;
 /// The fewest steps that must fall across what the Scope shows.
 const LEAST_VISIBLE: f64 = 80.0;
+/// The most steps a grid is divided into: the widest dated view at
+/// [`STEP_H`]. Every step costs every Twin a reading.
+const MOST_SEGMENTS: f64 = 2304.0;
+/// The longest interval a Ritual may keep, in days.
+pub const LONGEST_INTERVAL: u8 = 14;
+/// The longest Cycle a Routine may span, in days.
+pub const LONGEST_CYCLE: u32 = 28;
+/// The fewest days a Routine is kept before the Cycle that is read: enough
+/// for a blocked enzyme's half-life of days to settle.
+const LEAST_KEPT_DAYS: u32 = 21;
+/// The fewest times the sparsest Ritual falls before the Cycle that is read.
+const LEAST_KEPT_FALLS: u32 = 4;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -74,17 +90,61 @@ pub struct Entry {
     pub fed: bool,
 }
 
+/// Servings of one vehicle taken at a time of day, every `every_days` days.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ritual {
+    /// What the noise of its intakes is keyed by, with each one's place
+    /// about the Cycle; never reused.
+    pub key: u64,
+    pub at: Time,
+    pub every_days: u8,
+    /// The day of the Cycle, counted from 1, on which it first falls.
+    pub first_day: u8,
+    pub vehicle: String,
+    pub servings: f64,
+    #[serde(default)]
+    pub fed: bool,
+}
+
+/// How the Casebook tells what the subject takes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Chronicle {
+    /// Intakes at dated instants, read about the present.
+    #[default]
+    Log,
+    /// Rituals kept day after day, read over one Cycle once settled.
+    Routine,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Casebook {
-    /// The key the last intake took.
+    /// The key the last intake or Ritual took.
     #[serde(default)]
     minted: u64,
+    #[serde(default)]
+    pub chronicle: Chronicle,
     pub subject: Subject,
     #[serde(default)]
     pub holding: Vec<Holding>,
     #[serde(default)]
     pub intake: Vec<Entry>,
+    #[serde(default)]
+    pub ritual: Vec<Ritual>,
+}
+
+/// Days after which Rituals at these intervals all fall again as they did:
+/// their least common multiple, or 1 for none.
+pub fn cycle(intervals: impl IntoIterator<Item = u8>) -> u32 {
+    const fn gcd(a: u32, b: u32) -> u32 {
+        if b == 0 { a } else { gcd(b, a % b) }
+    }
+    intervals
+        .into_iter()
+        .map(u32::from)
+        .fold(1, |cycle, every| cycle / gcd(cycle, every) * every)
 }
 
 /// Whether logged intakes put a substance in the body, and whether its Trace
@@ -99,7 +159,8 @@ pub enum Presence {
     Prominent,
 }
 
-/// A span of time on an absolute clock, from an offset of its anchor.
+/// A span of time, in hours from an anchor: an instant on the clock or, in a
+/// Routine, the Unix epoch standing for the start of the Cycle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Window {
     pub anchor: Timestamp,
@@ -145,15 +206,18 @@ impl Window {
         }
     }
 
-    /// Steps the grid divides the window into: none longer than [`STEP_H`],
-    /// and enough to draw a narrow window smoothly.
+    /// Steps the grid divides the window into: none longer than [`STEP_H`]
+    /// unless the window is too wide for that, and enough to draw a narrow
+    /// window smoothly.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "the Scope limits simulation windows to 192 hours"
+        reason = "clamped to [LEAST_SEGMENTS, MOST_SEGMENTS]"
     )]
     fn segments(self) -> u32 {
-        (self.span_h / STEP_H).ceil().max(LEAST_SEGMENTS) as u32
+        (self.span_h / STEP_H)
+            .ceil()
+            .clamp(LEAST_SEGMENTS, MOST_SEGMENTS) as u32
     }
 
     /// Whether a grid over this window covers `visible` and is fine enough to
@@ -163,7 +227,9 @@ impl Window {
         let step = self.span_h / f64::from(self.segments());
         self.left_h <= visible.left_h + 1e-8
             && self.right_h() >= visible.right_h() - 1e-8
-            && step <= (visible.span_h / LEAST_VISIBLE).min(STEP_H) + 1e-8
+            && step
+                <= (visible.span_h / LEAST_VISIBLE).min(STEP_H.max(visible.span_h / MOST_SEGMENTS))
+                    + 1e-8
     }
 }
 
@@ -183,13 +249,36 @@ impl Casebook {
                     born: today.year() - age,
                     weight_kg: ledger.reference.weight_kg,
                 },
+                chronicle: Chronicle::Log,
                 holding: Vec::new(),
                 intake: Vec::new(),
+                ritual: Vec::new(),
             });
         }
         let text = fs::read_to_string(path)
             .with_context(|| format!("read the casebook at {}", path.display()))?;
-        toml::from_str(&text).with_context(|| format!("parse the casebook at {}", path.display()))
+        let casebook: Self = toml::from_str(&text)
+            .with_context(|| format!("parse the casebook at {}", path.display()))?;
+        for ritual in &casebook.ritual {
+            ensure!(
+                (1..=LONGEST_INTERVAL).contains(&ritual.every_days)
+                    && (1..=ritual.every_days).contains(&ritual.first_day),
+                "the casebook at {} keeps {} every {} days from day {}: a Ritual falls every 1 \
+                 to {LONGEST_INTERVAL} days, first within its interval",
+                path.display(),
+                ritual.vehicle,
+                ritual.every_days,
+                ritual.first_day,
+            );
+        }
+        ensure!(
+            casebook.cycle_days() <= LONGEST_CYCLE,
+            "the Rituals in the casebook at {} line up only every {} days; a Routine spans at \
+             most {LONGEST_CYCLE}",
+            path.display(),
+            casebook.cycle_days(),
+        );
+        Ok(casebook)
     }
 
     /// Write the record to `path`, replacing it whole or not at all.
@@ -204,15 +293,33 @@ impl Casebook {
 
     /// Log an intake and return its key.
     pub fn log(&mut self, at: Timestamp, vehicle: &str, servings: f64) -> u64 {
-        self.minted += 1;
+        let key = self.mint();
         self.intake.push(Entry {
-            key: self.minted,
+            key,
             at,
             vehicle: vehicle.to_owned(),
             servings,
             fed: false,
         });
+        key
+    }
+
+    const fn mint(&mut self) -> u64 {
+        self.minted += 1;
         self.minted
+    }
+
+    /// The length of the Routine's Cycle, in days.
+    pub fn cycle_days(&self) -> u32 {
+        cycle(self.ritual.iter().map(|ritual| ritual.every_days))
+    }
+
+    /// Whether the chronicle in use holds nothing taken.
+    pub const fn is_blank(&self) -> bool {
+        match self.chronicle {
+            Chronicle::Log => self.intake.is_empty(),
+            Chronicle::Routine => self.ritual.is_empty(),
+        }
     }
 
     /// Whole years the subject has lived by `today`, as closely as a birth
@@ -221,14 +328,26 @@ impl Casebook {
         f64::from(today.year() - self.subject.born)
     }
 
-    /// Per substance, in ledger order, its Presence given every logged intake.
-    /// `share` gives a route's typical share of its source's clearance.
+    /// Per substance, in ledger order, its Presence given what the chronicle
+    /// in use holds. `share` gives a route's typical share of its source's
+    /// clearance.
     pub fn census(&self, ledger: &Ledger, share: impl Fn(usize) -> f64) -> Vec<Presence> {
         let mut census = vec![Presence::Absent; ledger.substances.len()];
-        let carried = self
-            .intake
-            .iter()
-            .filter_map(|entry| ledger.vehicles.get(&Name::new(&entry.vehicle)))
+        let taken: Vec<&str> = match self.chronicle {
+            Chronicle::Log => self
+                .intake
+                .iter()
+                .map(|entry| entry.vehicle.as_str())
+                .collect(),
+            Chronicle::Routine => self
+                .ritual
+                .iter()
+                .map(|ritual| ritual.vehicle.as_str())
+                .collect(),
+        };
+        let carried = taken
+            .into_iter()
+            .filter_map(|vehicle| ledger.vehicles.get(&Name::new(vehicle)))
             .flat_map(|vehicle| &vehicle.content)
             .filter_map(|content| ledger.substances.position(&content.substance));
         for substance in carried {
@@ -275,8 +394,15 @@ impl Casebook {
         census
     }
 
-    /// The case the engine runs for `window`, and every stray name met.
-    pub fn case(&self, ledger: &Ledger, window: Window, zone: &TimeZone) -> (Case, Vec<String>) {
+    /// The case the engine runs for `window`, and every stray name met. In a
+    /// Routine, `window` counts hours from the start of the Cycle.
+    pub fn case(
+        &self,
+        ledger: &Ledger,
+        window: Window,
+        zone: &TimeZone,
+        today: Date,
+    ) -> (Case, Vec<String>) {
         let mut strays = Vec::new();
         let midnight = |date: Date| {
             date.to_zoned_datetime(zone.clone())
@@ -296,8 +422,14 @@ impl Casebook {
                 strays.push(format!("level {} of {}", holding.level, holding.factor));
                 continue;
             };
-            let from = holding.since.map_or(f64::NEG_INFINITY, midnight);
-            let until = holding.until.map_or(f64::INFINITY, midnight);
+            // A Routine is kept for good, and holds its Factors throughout.
+            let (from, until) = match self.chronicle {
+                Chronicle::Log => (
+                    holding.since.map_or(f64::NEG_INFINITY, midnight),
+                    holding.until.map_or(f64::INFINITY, midnight),
+                ),
+                Chronicle::Routine => (f64::NEG_INFINITY, f64::INFINITY),
+            };
             if from.is_nan() || until.is_nan() {
                 strays.push(format!("the dates of {}", holding.factor));
                 continue;
@@ -310,7 +442,6 @@ impl Casebook {
                 share: 1.0,
             });
         }
-        let today = window.anchor.to_zoned_datetime(zone.clone()).date();
         let age = self.age(today);
         for (factor, entry) in ledger.factors.iter().enumerate() {
             for (level, held) in entry.level.iter().enumerate() {
@@ -331,29 +462,80 @@ impl Casebook {
             }
         }
 
-        let left = window.left_h;
-        let mut draughts = Vec::new();
-        for entry in &self.intake {
-            let at = window.hours(entry.at);
-            if at < left - MEMORY_H || at > window.right_h() {
-                continue;
+        let mut vehicle = |name: &str| {
+            let found = ledger.vehicles.position(&Name::new(name));
+            if found.is_none() {
+                strays.push(format!("product {name}"));
             }
-            let Some(vehicle) = ledger.vehicles.position(&Name::new(&entry.vehicle)) else {
-                strays.push(format!("product {}", entry.vehicle));
-                continue;
-            };
-            draughts.push(Draught {
-                key: entry.key,
-                at,
-                vehicle,
-                servings: entry.servings,
-                fed: entry.fed,
-            });
-        }
-        let start = draughts
-            .iter()
-            .map(|draught| draught.at)
-            .fold(left, f64::min);
+            found
+        };
+        let left = window.left_h;
+        let (start, draughts, cycle_h) = match self.chronicle {
+            Chronicle::Log => {
+                let draughts: Vec<Draught> = self
+                    .intake
+                    .iter()
+                    .filter(|entry| {
+                        (left - MEMORY_H..=window.right_h()).contains(&window.hours(entry.at))
+                    })
+                    .filter_map(|entry| {
+                        Some(Draught {
+                            key: entry.key,
+                            at: window.hours(entry.at),
+                            vehicle: vehicle(&entry.vehicle)?,
+                            servings: entry.servings,
+                            fed: entry.fed,
+                        })
+                    })
+                    .collect();
+                let start = draughts
+                    .iter()
+                    .map(|draught| draught.at)
+                    .fold(left, f64::min);
+                (start, draughts, None)
+            }
+            Chronicle::Routine => {
+                let cycle = self.cycle_days();
+                let sparsest = self
+                    .ritual
+                    .iter()
+                    .map(|ritual| u32::from(ritual.every_days))
+                    .max()
+                    .unwrap_or(1);
+                // Whole Cycles are kept before the one read, so that every
+                // Ritual falls in each as it does in that one.
+                let kept = cycle
+                    * LEAST_KEPT_DAYS
+                        .max(LEAST_KEPT_FALLS * sparsest)
+                        .div_ceil(cycle);
+                let mut draughts = Vec::new();
+                for ritual in &self.ritual {
+                    let Some(vehicle) = vehicle(&ritual.vehicle) else {
+                        continue;
+                    };
+                    let every = u32::from(ritual.every_days);
+                    let first = u32::from(ritual.first_day) - 1;
+                    let hour = ritual.at.duration_since(Time::midnight()).as_secs_f64() / 3600.0;
+                    // Counted from the first fall in the Cycle read, so that
+                    // its noise holds however long the Routine is kept.
+                    let settled = u64::from(kept / every);
+                    for fall in 0..(kept + cycle) / every {
+                        draughts.push(Draught {
+                            key: ritual.key ^ u64::from(fall).wrapping_sub(settled).rotate_left(32),
+                            at: 24.0 * (f64::from(first + fall * every) - f64::from(kept)) + hour,
+                            vehicle,
+                            servings: ritual.servings,
+                            fed: ritual.fed,
+                        });
+                    }
+                }
+                (
+                    -24.0 * f64::from(kept),
+                    draughts,
+                    Some(24.0 * f64::from(cycle)),
+                )
+            }
+        };
         let segments = window.segments();
         let case = Case {
             start,
@@ -363,7 +545,7 @@ impl Casebook {
             grid: (0..=segments)
                 .map(|reading| left + window.span_h * (f64::from(reading) / f64::from(segments)))
                 .collect(),
-            cycle_h: None,
+            cycle_h,
         };
         (case, strays)
     }
