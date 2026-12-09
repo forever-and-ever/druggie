@@ -15,7 +15,12 @@ use brass_poolrooms::{
     },
     water::{Domain, Surface, Wetness},
 };
-use druggie_engine::{ensemble::Reading, ledger::Ledger, model::Model, posterior::Posterior};
+use druggie_engine::{
+    ensemble::Reading,
+    ledger::{Ledger, Name, Vehicle},
+    model::Model,
+    posterior::Posterior,
+};
 use eternalist_apps::{
     ApplicationHeader, Inspector, ScribeOutcome, SettledScribe,
     command_guide::CommandGuide,
@@ -24,16 +29,22 @@ use eternalist_apps::{
     panel_navigation::PanelNavigator,
     settings::{SettingSpec, SettingsFile, SettingsSheet},
 };
-use jiff::{Timestamp, civil::Date, tz::TimeZone};
+use jiff::{
+    Timestamp,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 
 use crate::{
     application_paths::{self, DruggiePaths as _},
-    casebook::{Casebook, Holding, Presence, Sex, Window},
+    casebook::{
+        self, Casebook, Chronicle, Holding, LONGEST_CYCLE, LONGEST_INTERVAL, Presence, Sex, Window,
+    },
     commands::{self, Edict},
     configuration::{AHEAD, BACK, Configuration},
     dossier::{self, Digest},
     outlook::{Demand, Oracle, Outlook},
-    scope::{self, Scope},
+    scope::{self, Axis, Scope},
 };
 
 const CONFIG_SETTLE: Duration = Duration::from_millis(400);
@@ -133,6 +144,9 @@ pub struct Druggie {
     shown: Vec<Option<bool>>,
     /// The key of the intake whose editor is open.
     open: Option<u64>,
+    /// The Cycle a refused interval would have made the open Ritual's
+    /// Routine span.
+    refused: Option<u32>,
     /// What the user has typed to find a Factor to add.
     factor_search: String,
     /// Per substance, whether logged intakes put it in the body; an Absent
@@ -160,6 +174,143 @@ fn lowered(text: &str) -> String {
     letters.next().map_or_else(String::new, |first| {
         first.to_lowercase().chain(letters).collect()
     })
+}
+
+/// A row of the record, not a plate: flat until the pointer finds it, struck
+/// out by its mark without opening it. Whether it was struck, and its title.
+fn row(ui: &mut egui::Ui, water: &mut Surface, title: &str, open: bool) -> (bool, egui::Response) {
+    ui.horizontal(|ui| {
+        let axe = Monoglyph::symbol(Symbol::Remove)
+            .size(MechanismSize::Small)
+            .show(ui);
+        water.monoglyph(&axe);
+        let summary = ui.add(
+            egui::Button::selectable(
+                open,
+                (chrome::TypeRole::Label.text(title), egui::Atom::grow()),
+            )
+            .min_size(egui::vec2(ui.available_width(), 0.0)),
+        );
+        (axe.clicked(), summary)
+    })
+    .inner
+}
+
+/// What a row takes, as its title tells it: "BREWED COFFEE  1 CUP".
+fn serving(
+    ledger: &Ledger,
+    names: &[String],
+    held: Option<usize>,
+    vehicle: &str,
+    servings: f64,
+) -> String {
+    format!(
+        "{}  {} {}",
+        held.map_or_else(|| vehicle.to_uppercase(), |held| names[held].clone()),
+        servings,
+        held.and_then(|held| ledger.vehicles[held].serving.noun.split(' ').next())
+            .unwrap_or_default()
+            .to_uppercase(),
+    )
+}
+
+/// The product a row takes, on a roller; another product brings its usual
+/// servings.
+fn product(
+    ui: &mut egui::Ui,
+    water: &mut Surface,
+    ledger: &Ledger,
+    labels: &[&str],
+    vehicle: &mut String,
+    servings: &mut f64,
+) -> Option<usize> {
+    let held = ledger.vehicles.position(&Name::new(vehicle));
+    let mut chosen = held;
+    let spool = LabelSpool::new(labels, &mut chosen)
+        .allow_none(held.is_none())
+        .show(ui, "vehicle");
+    water.spool(&spool);
+    if chosen != held
+        && let Some(chosen) = chosen
+    {
+        let chosen = &ledger.vehicles[chosen];
+        *vehicle = chosen.id.to_string();
+        *servings = chosen.serving.usual;
+    }
+    chosen
+}
+
+/// The hour and minute a row is taken at.
+fn clock(ui: &mut egui::Ui, water: &mut Surface, at: Time) -> (i8, i8) {
+    let mut hour = f64::from(at.hour());
+    let mut minute = f64::from(at.minute());
+    let _clock = ui.horizontal(|ui| {
+        let _label = ui.label(chrome::eyebrow("AT"));
+        let hours = NumberInput::new(&mut hour, 0.0..=23.0, 1.0, 0).show(ui);
+        water.number_input(&hours);
+        let minutes = NumberInput::new(&mut minute, 0.0..=59.0, 5.0, 0).show(ui);
+        water.number_input(&minutes);
+    });
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the inputs hold an hour and a minute within their ranges"
+    )]
+    (hour.round() as i8, minute.round() as i8)
+}
+
+/// How many servings of `vehicle` a row takes, and whether with food.
+fn portion(
+    ui: &mut egui::Ui,
+    water: &mut Surface,
+    vehicle: Option<&Vehicle>,
+    servings: &mut f64,
+    fed: &mut bool,
+) {
+    let _amount = ui.horizontal(|ui| {
+        if let Some(vehicle) = vehicle {
+            let step = vehicle.serving.step;
+            let input = NumberInput::new(
+                servings,
+                step..=400.0 * step,
+                step,
+                usize::from(step.fract() != 0.0),
+            )
+            .show(ui);
+            water.number_input(&input);
+            let _noun = ui.label(chrome::muted(vehicle.serving.noun.to_uppercase()));
+        }
+    });
+    let fed = Checkbox::new(fed, "WITH FOOD")
+        .size(MechanismSize::Small)
+        .show(ui);
+    water.checkbox(&fed);
+}
+
+/// A whole number of days from 1 to `most`, between its labels.
+fn whole(
+    ui: &mut egui::Ui,
+    water: &mut Surface,
+    before: &str,
+    days: u8,
+    most: u8,
+    after: &str,
+) -> u8 {
+    let mut value = f64::from(days);
+    let _whole = ui.horizontal(|ui| {
+        let _before = ui.label(chrome::eyebrow(before));
+        let input = NumberInput::new(&mut value, 1.0..=f64::from(most), 1.0, 0).show(ui);
+        water.number_input(&input);
+        if !after.is_empty() {
+            let _after = ui.label(chrome::eyebrow(after));
+        }
+    });
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the input holds a whole number from 1 to a u8"
+    )]
+    let whole = value.round() as u8;
+    whole
 }
 
 /// Attach a glossary card: one title and one direct definition.
@@ -220,9 +371,11 @@ impl Druggie {
         } else {
             Wetness::Dry
         };
+        let home = Self::home_window(configuration.live(), &casebook, now);
         let mut app = Self {
             shown: vec![None; model.substances()],
             open: None,
+            refused: None,
             factor_search: String::new(),
             census: Vec::new(),
             ledger,
@@ -233,7 +386,7 @@ impl Druggie {
             oracle,
             outlook: None,
             serial: 0,
-            home: Self::home_window(configuration.live(), now),
+            home,
             viewport: scope::Viewport::default(),
             displaced_oracle,
             displaced_outlook: None,
@@ -254,29 +407,55 @@ impl Druggie {
         Ok(app)
     }
 
-    /// The Settings window about `now`: where the Scope rests.
-    fn home_window(configuration: &Configuration, now: Timestamp) -> Window {
-        Window {
-            anchor: now,
-            left_h: -configuration.hours_back,
-            span_h: configuration.hours_back + configuration.hours_ahead,
+    /// Where the Scope rests: the Settings window about `now`, or a
+    /// Routine's whole Cycle.
+    fn home_window(configuration: &Configuration, casebook: &Casebook, now: Timestamp) -> Window {
+        match casebook.chronicle {
+            Chronicle::Log => Window {
+                anchor: now,
+                left_h: -configuration.hours_back,
+                span_h: configuration.hours_back + configuration.hours_ahead,
+            },
+            Chronicle::Routine => Window {
+                anchor: Timestamp::UNIX_EPOCH,
+                left_h: 0.0,
+                span_h: 24.0 * f64::from(casebook.cycle_days()),
+            },
         }
     }
 
     /// How far the Scope may be steered at `now`.
     fn scope_limits(&self, now: Timestamp) -> scope::Limits {
-        scope::Limits::new(
-            self.home,
-            now,
-            self.casebook.intake.iter().map(|entry| entry.at).min(),
-        )
+        match self.casebook.chronicle {
+            Chronicle::Log => scope::Limits::dated(
+                self.home,
+                now,
+                self.casebook.intake.iter().map(|entry| entry.at).min(),
+            ),
+            Chronicle::Routine => scope::Limits::cycle(self.home),
+        }
+    }
+
+    /// Where `now` falls on the home window's clock: itself in a log, its
+    /// time of day in a Routine of one day, and nowhere in a longer Cycle.
+    fn present(&self, now: Timestamp) -> Option<Timestamp> {
+        match self.casebook.chronicle {
+            Chronicle::Log => Some(now),
+            Chronicle::Routine if self.casebook.cycle_days() == 1 => {
+                let time = now.to_zoned_datetime(self.zone.clone()).time();
+                Timestamp::UNIX_EPOCH
+                    .checked_add(time.duration_since(Time::midnight()))
+                    .ok()
+            }
+            Chronicle::Routine => None,
+        }
     }
 
     /// The home Outlook also supplies the inspector's present reading,
     /// independent of where the Scope is pointed.
     fn ask(&mut self) {
         let now = Timestamp::now();
-        self.home = Self::home_window(self.configuration.live(), now);
+        self.home = Self::home_window(self.configuration.live(), &self.casebook, now);
         let today = now.to_zoned_datetime(self.zone.clone()).date();
         let (case, strays) = self
             .casebook
@@ -311,7 +490,10 @@ impl Druggie {
             return;
         }
         let present = Timestamp::now();
-        let window = scope::coverage(visible).rebased(present);
+        let window = self
+            .scope_limits(present)
+            .cover(visible)
+            .rebased(self.home.anchor);
         let today = present.to_zoned_datetime(self.zone.clone()).date();
         let (case, _) = self.casebook.case(&self.ledger, window, &self.zone, today);
         self.displaced_demand = Some(window);
@@ -323,28 +505,58 @@ impl Druggie {
         });
     }
 
-    fn log_intake(&mut self) {
-        let last = self
-            .casebook
-            .intake
-            .iter()
-            .max_by_key(|entry| entry.at)
-            .map(|entry| entry.vehicle.clone());
-        let vehicle = last
-            .and_then(|name| {
-                self.ledger
-                    .vehicles
-                    .iter()
-                    .find(|vehicle| vehicle.id.as_str() == name)
-            })
-            .or_else(|| self.ledger.vehicles.iter().next());
-        if let Some(vehicle) = vehicle {
-            self.open = Some(self.casebook.log(
-                Timestamp::now(),
-                vehicle.id.as_str(),
-                vehicle.serving.usual,
-            ));
-        }
+    /// Add another of what was last taken: taken now in a log, or in a
+    /// Routine daily at this time of day, to the nearest five minutes.
+    fn take(&mut self) {
+        let last = match self.casebook.chronicle {
+            Chronicle::Log => self
+                .casebook
+                .intake
+                .iter()
+                .max_by_key(|entry| entry.at)
+                .map(|entry| entry.vehicle.clone()),
+            Chronicle::Routine => self
+                .casebook
+                .ritual
+                .iter()
+                .max_by_key(|ritual| ritual.key)
+                .map(|ritual| ritual.vehicle.clone()),
+        };
+        let Some(vehicle) = last
+            .and_then(|name| self.ledger.vehicles.get(&Name::new(&name)))
+            .or_else(|| self.ledger.vehicles.iter().next())
+        else {
+            return;
+        };
+        let now = Timestamp::now();
+        self.open = Some(match self.casebook.chronicle {
+            Chronicle::Log => self
+                .casebook
+                .log(now, vehicle.id.as_str(), vehicle.serving.usual),
+            Chronicle::Routine => {
+                let time = now.to_zoned_datetime(self.zone.clone()).time();
+                let minutes =
+                    (i16::from(time.hour()) * 60 + i16::from(time.minute()) + 2) / 5 * 5 % 1440;
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "an hour and a minute of the day"
+                )]
+                let at = jiff::civil::time((minutes / 60) as i8, (minutes % 60) as i8, 0, 0);
+                self.casebook
+                    .ordain(at, vehicle.id.as_str(), vehicle.serving.usual)
+            }
+        });
+    }
+
+    /// Tell the Casebook as a log or as a Routine, and show it whole.
+    fn retell(&mut self, chronicle: Chronicle) {
+        self.casebook.chronicle = chronicle;
+        self.home = Self::home_window(self.configuration.live(), &self.casebook, Timestamp::now());
+        self.viewport.home();
+        self.outlook = None;
+        self.displaced_outlook = None;
+        self.open = None;
+        self.refused = None;
     }
 
     pub fn pulse(&mut self, ui: &mut egui::Ui) {
@@ -385,11 +597,13 @@ impl Druggie {
             self.scribe.mark();
             self.serial += 1;
             self.displaced_demand = None;
-            if self.casebook.is_blank() {
+            if self.casebook.is_blank() || self.casebook.cycle_days() != before.cycle_days() {
                 self.viewport.home();
             }
             self.ask();
-        } else if self.home.hours(Timestamp::now()) > DRIFT_H {
+        } else if self.casebook.chronicle == Chronicle::Log
+            && self.home.hours(Timestamp::now()) > DRIFT_H
+        {
             self.ask();
         }
         self.ask_displaced(&ctx);
@@ -403,7 +617,7 @@ impl Druggie {
 
     fn apply(&mut self, dispatch: CommandDispatch<'_, Edict>) {
         match dispatch {
-            CommandDispatch::Invoke(Edict::LogIntake) => self.log_intake(),
+            CommandDispatch::Invoke(Edict::Take) => self.take(),
             CommandDispatch::Invoke(Edict::ShowScope) => self.mode = Mode::Scope,
             CommandDispatch::Invoke(Edict::ShowLedger) => self.mode = Mode::Ledger,
             CommandDispatch::Invoke(Edict::SwapReading) => {
@@ -412,7 +626,7 @@ impl Druggie {
                     Reading::Concentration => Reading::Amount,
                 };
             }
-            CommandDispatch::Invoke(Edict::BackToNow) => self.viewport.home(),
+            CommandDispatch::Invoke(Edict::ResetView) => self.viewport.home(),
             CommandDispatch::Refused { reason, .. } => {
                 self.fault = Some(format!("UNAVAILABLE: {reason}"));
             }
@@ -454,7 +668,7 @@ impl Druggie {
         } else {
             Wetness::Dry
         });
-        if Self::home_window(live, self.home.anchor) != self.home {
+        if Self::home_window(live, &self.casebook, self.home.anchor) != self.home {
             self.ask();
         }
     }
@@ -492,20 +706,38 @@ impl Druggie {
                     .map(|(index, substance)| (substance.abbreviation.as_str(), self.drawn(index)))
                     .collect();
                 let now = Timestamp::now();
+                let cycle = self.casebook.cycle_days();
+                let (axis, marks, reset): (_, Vec<Timestamp>, _) = match self.casebook.chronicle {
+                    Chronicle::Log => (
+                        Axis::Clock(&self.zone),
+                        self.casebook.intake.iter().map(|entry| entry.at).collect(),
+                        "BACK TO NOW",
+                    ),
+                    Chronicle::Routine => (
+                        Axis::Cycle(cycle),
+                        self.casebook
+                            .ritual
+                            .iter()
+                            .flat_map(|ritual| ritual.falls(cycle))
+                            .filter_map(|hour| self.home.instant(hour))
+                            .collect(),
+                        "SHOW ALL",
+                    ),
+                };
                 Scope {
                     home: self.home,
                     limits: self.scope_limits(now),
-                    now,
+                    now: self.present(now),
                     home_outlook: self.outlook.as_ref(),
                     displaced_outlook: self.displaced_outlook.as_ref(),
                     serial: self.serial,
-                    zone: &self.zone,
+                    axis,
                     traces: &traces,
                     reading: self.reading,
-                    intakes: &self.casebook.intake,
+                    marks: &marks,
                 }
                 .show(ui, &mut self.viewport, |ui| {
-                    plate(ui, "BACK TO NOW", false, 118.0).clicked()
+                    plate(ui, reset, false, 118.0).clicked()
                 });
             }
         }
@@ -523,15 +755,27 @@ impl Druggie {
                 .stroke(egui::Stroke::new(1.0_f32, chrome::EDGE_STRONG))
                 .inner_margin(egui::Margin::same(20))
                 .show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        let _title = ui.label(chrome::title("NOTHING IS LOGGED"));
-                        let _detail = ui.label(chrome::muted(
+                    let (title, detail, plated) = match self.casebook.chronicle {
+                        Chronicle::Log => (
+                            "NOTHING IS LOGGED",
                             "Log a coffee, a tea or a tablet to see what remains of it in a \
                              body like yours, hour by hour. The record stays on this machine.",
-                        ));
+                            "LOG INTAKE",
+                        ),
+                        Chronicle::Routine => (
+                            "NO ROUTINE YET",
+                            "Add the coffee, tea or tablets you take day after day to see what \
+                             they keep in a body like yours once it has settled. The record \
+                             stays on this machine.",
+                            "ADD TO ROUTINE",
+                        ),
+                    };
+                    ui.vertical_centered(|ui| {
+                        let _title = ui.label(chrome::title(title));
+                        let _detail = ui.label(chrome::muted(detail));
                         ui.add_space(10.0);
-                        if plate(ui, "LOG INTAKE", false, 220.0).clicked() {
-                            self.log_intake();
+                        if plate(ui, plated, false, 220.0).clicked() {
+                            self.take();
                         }
                     });
                 });
@@ -570,8 +814,10 @@ impl Druggie {
         let mut panels = navigator.frame(ui.ctx());
         let today = Timestamp::now().to_zoned_datetime(self.zone.clone()).date();
 
-        let now = panels.panel(ui, "now", "NOW", true, |ui| self.now(ui));
-        self.water.fold(now.wake);
+        if let Some(present) = self.present(Timestamp::now()) {
+            let now = panels.panel(ui, "now", "NOW", true, |ui| self.now(ui, present));
+            self.water.fold(now.wake);
+        }
         let intakes = panels.panel(ui, "intakes", "INTAKES", true, |ui| self.intakes(ui, today));
         self.water.fold(intakes.wake);
         let subject = panels.panel(ui, "subject", "SUBJECT", true, |ui| self.subject(ui, today));
@@ -582,11 +828,11 @@ impl Druggie {
         self.water.fold(traces.wake);
     }
 
-    fn now(&mut self, ui: &mut egui::Ui) {
+    fn now(&mut self, ui: &mut egui::Ui, present: Timestamp) {
         let Some(outlook) = &self.outlook else {
             return;
         };
-        let now_h = outlook.window.hours(Timestamp::now());
+        let now_h = outlook.window.hours(present);
         let at = outlook
             .grid
             .iter()
@@ -867,10 +1113,30 @@ impl Druggie {
     }
 
     fn intakes(&mut self, ui: &mut egui::Ui, today: Date) {
-        let logged = plate(ui, "LOG INTAKE", false, ui.available_width());
-        if logged.clicked() {
-            self.water.click(logged.rect);
-            self.log_intake();
+        let mut dated = self.casebook.chronicle == Chronicle::Log;
+        let toggle = Toggle::new(&mut dated, ["LOG", "ROUTINE"]).show(ui);
+        self.water.toggle(&toggle);
+        let chronicle = if dated {
+            Chronicle::Log
+        } else {
+            Chronicle::Routine
+        };
+        if chronicle != self.casebook.chronicle {
+            self.retell(chronicle);
+        }
+        ui.add_space(6.0);
+        let taken = plate(
+            ui,
+            match chronicle {
+                Chronicle::Log => "LOG INTAKE",
+                Chronicle::Routine => "ADD TO ROUTINE",
+            },
+            false,
+            ui.available_width(),
+        );
+        if taken.clicked() {
+            self.water.click(taken.rect);
+            self.take();
         }
         ui.add_space(6.0);
         let names: Vec<String> = self
@@ -879,57 +1145,33 @@ impl Druggie {
             .iter()
             .map(|vehicle| vehicle.name.to_uppercase())
             .collect();
+        match chronicle {
+            Chronicle::Log => self.log(ui, today, &names),
+            Chronicle::Routine => self.routine(ui, &names),
+        }
+    }
+
+    fn log(&mut self, ui: &mut egui::Ui, today: Date, names: &[String]) {
         let labels: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut order: Vec<usize> = (0..self.casebook.intake.len()).collect();
         order.sort_by_key(|&index| Reverse(self.casebook.intake[index].at));
         let mut condemned = None;
         for index in order.into_iter().take(LISTED) {
             let entry = &mut self.casebook.intake[index];
-            let held = self
-                .ledger
-                .vehicles
-                .position(&druggie_engine::ledger::Name::new(&entry.vehicle));
+            let held = self.ledger.vehicles.position(&Name::new(&entry.vehicle));
             let local = entry.at.to_zoned_datetime(self.zone.clone());
-            let clock = if local.date() == today {
+            let stamp = if local.date() == today {
                 "%H:%M"
             } else {
                 "%a %H:%M"
             };
             let title = format!(
-                "{}  {}  {} {}",
-                local.strftime(clock).to_string().to_uppercase(),
-                held.map_or_else(
-                    || entry.vehicle.to_uppercase(),
-                    |vehicle| names[vehicle].clone()
-                ),
-                entry.servings,
-                held.and_then(|vehicle| self.ledger.vehicles[vehicle]
-                    .serving
-                    .noun
-                    .split(' ')
-                    .next())
-                    .unwrap_or_default()
-                    .to_uppercase(),
+                "{}  {}",
+                local.strftime(stamp).to_string().to_uppercase(),
+                serving(&self.ledger, names, held, &entry.vehicle, entry.servings),
             );
             let open = self.open == Some(entry.key);
-            // A logged intake is a row of the record, not a plate: flat until
-            // the pointer finds it, struck out by its mark without opening it.
-            let (axed, summary) = ui
-                .horizontal(|ui| {
-                    let axe = Monoglyph::symbol(Symbol::Remove)
-                        .size(MechanismSize::Small)
-                        .show(ui);
-                    self.water.monoglyph(&axe);
-                    let summary = ui.add(
-                        egui::Button::selectable(
-                            open,
-                            (chrome::TypeRole::Label.text(&title), egui::Atom::grow()),
-                        )
-                        .min_size(egui::vec2(ui.available_width(), 0.0)),
-                    );
-                    (axe.clicked(), summary)
-                })
-                .inner;
+            let (axed, summary) = row(ui, &mut self.water, &title, open);
             if axed {
                 condemned = Some(index);
                 continue;
@@ -942,38 +1184,22 @@ impl Druggie {
                 continue;
             }
             let _entry = ui.push_id(entry.key, |ui| {
-                let mut chosen = held;
-                let spool = LabelSpool::new(&labels, &mut chosen)
-                    .allow_none(held.is_none())
-                    .show(ui, "vehicle");
-                self.water.spool(&spool);
-                if chosen != held
-                    && let Some(vehicle) = chosen
-                {
-                    let vehicle = &self.ledger.vehicles[vehicle];
-                    entry.vehicle = vehicle.id.to_string();
-                    entry.servings = vehicle.serving.usual;
-                }
+                let chosen = product(
+                    ui,
+                    &mut self.water,
+                    &self.ledger,
+                    &labels,
+                    &mut entry.vehicle,
+                    &mut entry.servings,
+                );
                 let mut day = Day(local.date());
                 let dated =
                     DateSpool::new(&mut day, 2000..=i32::from(local.year()) + 1).show(ui, "day");
                 self.water.date_spool(&dated);
-                let mut hour = f64::from(local.hour());
-                let mut minute = f64::from(local.minute());
-                let _clock = ui.horizontal(|ui| {
-                    let _label = ui.label(chrome::eyebrow("AT"));
-                    let hours = NumberInput::new(&mut hour, 0.0..=23.0, 1.0, 0).show(ui);
-                    self.water.number_input(&hours);
-                    let minutes = NumberInput::new(&mut minute, 0.0..=59.0, 5.0, 0).show(ui);
-                    self.water.number_input(&minutes);
-                });
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "the inputs hold an hour and a minute within their ranges"
-                )]
+                let (hour, minute) = clock(ui, &mut self.water, local.time());
                 let moved = day
                     .0
-                    .at(hour.round() as i8, minute.round() as i8, 0, 0)
+                    .at(hour, minute, 0, 0)
                     .to_zoned_datetime(self.zone.clone());
                 if let Ok(moved) = moved
                     && (moved.date(), moved.hour(), moved.minute())
@@ -981,28 +1207,133 @@ impl Druggie {
                 {
                     entry.at = moved.timestamp();
                 }
-                let _amount = ui.horizontal(|ui| {
-                    if let Some(vehicle) = chosen.map(|vehicle| &self.ledger.vehicles[vehicle]) {
-                        let step = vehicle.serving.step;
-                        let input = NumberInput::new(
-                            &mut entry.servings,
-                            step..=400.0 * step,
-                            step,
-                            usize::from(step.fract() != 0.0),
-                        )
-                        .show(ui);
-                        self.water.number_input(&input);
-                        let _noun = ui.label(chrome::muted(vehicle.serving.noun.to_uppercase()));
-                    }
-                });
-                let fed = Checkbox::new(&mut entry.fed, "WITH FOOD")
-                    .size(MechanismSize::Small)
-                    .show(ui);
-                self.water.checkbox(&fed);
+                portion(
+                    ui,
+                    &mut self.water,
+                    chosen.map(|vehicle| &self.ledger.vehicles[vehicle]),
+                    &mut entry.servings,
+                    &mut entry.fed,
+                );
             });
         }
         if let Some(index) = condemned {
             let _axed = self.casebook.intake.remove(index);
+        }
+    }
+
+    fn routine(&mut self, ui: &mut egui::Ui, names: &[String]) {
+        let labels: Vec<&str> = names.iter().map(String::as_str).collect();
+        let intervals: Vec<u8> = self
+            .casebook
+            .ritual
+            .iter()
+            .map(|ritual| ritual.every_days)
+            .collect();
+        let mut order: Vec<usize> = (0..self.casebook.ritual.len()).collect();
+        order.sort_by_key(|&index| {
+            let ritual = &self.casebook.ritual[index];
+            (ritual.at, ritual.first_day, ritual.key)
+        });
+        let mut condemned = None;
+        for index in order {
+            let ritual = &mut self.casebook.ritual[index];
+            let held = self.ledger.vehicles.position(&Name::new(&ritual.vehicle));
+            let title = format!(
+                "{}  {}{}",
+                ritual.at.strftime("%H:%M"),
+                serving(&self.ledger, names, held, &ritual.vehicle, ritual.servings),
+                if ritual.every_days > 1 {
+                    format!(
+                        "\nEVERY {} DAYS FROM DAY {}",
+                        ritual.every_days, ritual.first_day
+                    )
+                } else {
+                    String::new()
+                },
+            );
+            let open = self.open == Some(ritual.key);
+            let (axed, summary) = row(ui, &mut self.water, &title, open);
+            if axed {
+                condemned = Some(index);
+                continue;
+            }
+            if summary.clicked() {
+                self.water.click(summary.rect);
+                self.open = (!open).then_some(ritual.key);
+                self.refused = None;
+            }
+            if !open {
+                continue;
+            }
+            let _ritual = ui.push_id(ritual.key, |ui| {
+                let chosen = product(
+                    ui,
+                    &mut self.water,
+                    &self.ledger,
+                    &labels,
+                    &mut ritual.vehicle,
+                    &mut ritual.servings,
+                );
+                let (hour, minute) = clock(ui, &mut self.water, ritual.at);
+                ritual.at = jiff::civil::time(hour, minute, 0, 0);
+                portion(
+                    ui,
+                    &mut self.water,
+                    chosen.map(|vehicle| &self.ledger.vehicles[vehicle]),
+                    &mut ritual.servings,
+                    &mut ritual.fed,
+                );
+                let every = whole(
+                    ui,
+                    &mut self.water,
+                    "EVERY",
+                    ritual.every_days,
+                    LONGEST_INTERVAL,
+                    "DAYS",
+                );
+                if every != ritual.every_days {
+                    let span =
+                        casebook::cycle(intervals.iter().enumerate().map(|(other, &interval)| {
+                            if other == index { every } else { interval }
+                        }));
+                    if span > LONGEST_CYCLE {
+                        self.refused = Some(span);
+                    } else {
+                        ritual.every_days = every;
+                        ritual.first_day = ritual.first_day.min(every);
+                        self.refused = None;
+                    }
+                }
+                if ritual.every_days > 1 {
+                    ritual.first_day = whole(
+                        ui,
+                        &mut self.water,
+                        "FIRST ON DAY",
+                        ritual.first_day,
+                        ritual.every_days,
+                        "",
+                    );
+                }
+                if let Some(span) = self.refused {
+                    let _refused = ui.label(
+                        chrome::TypeRole::Label
+                            .text(format!(
+                                "THESE LINE UP ONLY EVERY {span} DAYS; A ROUTINE CAN SPAN AT \
+                                 MOST {LONGEST_CYCLE}."
+                            ))
+                            .color(chrome::HOT),
+                    );
+                }
+            });
+        }
+        if let Some(index) = condemned {
+            let _axed = self.casebook.ritual.remove(index);
+        }
+        if !self.casebook.ritual.is_empty() {
+            ui.add_space(6.0);
+            let _settled = ui.label(chrome::muted(
+                "Drawn as it settles after weeks of keeping this routine.",
+            ));
         }
     }
 

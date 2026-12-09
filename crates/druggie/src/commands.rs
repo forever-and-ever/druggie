@@ -7,11 +7,11 @@ use eternalist_apps::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Edict {
-    LogIntake,
+    Take,
     ShowScope,
     ShowLedger,
     SwapReading,
-    BackToNow,
+    ResetView,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,21 +27,23 @@ const fn bare(key: char) -> [Shortcut; 1] {
     )]
 }
 
-const LOG_INTAKE: [Shortcut; 1] = bare('N');
+const TAKE: [Shortcut; 1] = bare('N');
 const SHOW_SCOPE: [Shortcut; 1] = bare('1');
 const SHOW_LEDGER: [Shortcut; 1] = bare('2');
 const SWAP_READING: [Shortcut; 1] = bare('R');
-const BACK_TO_NOW: [Shortcut; 1] = [Shortcut::new(ShortcutModifiers::ALT, ShortcutKey::Home)];
+const RESET_VIEW: [Shortcut; 1] = [Shortcut::new(ShortcutModifiers::ALT, ShortcutKey::Home)];
 
 const EDICTS: [CommandSpec<Edict, Context>; 5] = [
     CommandSpec::new(
-        Edict::LogIntake,
+        Edict::Take,
         "casebook.log_intake",
-        "Log an intake",
+        "Add an intake",
         CommandScope::Global,
     )
-    .with_detail("Adds another of what you last had, taken now.")
-    .with_default_shortcuts(&LOG_INTAKE),
+    .with_detail(
+        "Adds another of what you last had: taken now, or in a routine daily at this time.",
+    )
+    .with_default_shortcuts(&TAKE),
     CommandSpec::new(
         Edict::ShowScope,
         "view.scope",
@@ -67,13 +69,16 @@ const EDICTS: [CommandSpec<Edict, Context>; 5] = [
     .with_detail("Draws milligrams in the body, or milligrams per litre of plasma.")
     .with_default_shortcuts(&SWAP_READING),
     CommandSpec::new(
-        Edict::BackToNow,
+        Edict::ResetView,
         "scope.back_to_now",
-        "Back to now",
+        "Reset the view",
         CommandScope::Context(Context::Scope),
     )
-    .with_detail("Returns the Scope to the present. Double-clicking the Scope does the same.")
-    .with_default_shortcuts(&BACK_TO_NOW),
+    .with_detail(
+        "Returns the Scope to now, or to the whole routine. Double-clicking the Scope does the \
+         same.",
+    )
+    .with_default_shortcuts(&RESET_VIEW),
 ];
 
 const SCOPE_GESTURES: [GuideGesture; 3] = [

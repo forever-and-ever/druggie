@@ -107,6 +107,17 @@ pub struct Ritual {
     pub fed: bool,
 }
 
+impl Ritual {
+    /// The hours from the start of a Cycle at which it falls in the next
+    /// `days` days, a whole number of its intervals.
+    pub fn falls(&self, days: u32) -> impl Iterator<Item = f64> + use<> {
+        let every = u32::from(self.every_days);
+        let first = u32::from(self.first_day) - 1;
+        let hour = self.at.duration_since(Time::midnight()).as_secs_f64() / 3600.0;
+        (0..days / every).map(move |fall| 24.0f64.mul_add(f64::from(first + fall * every), hour))
+    }
+}
+
 /// How the Casebook tells what the subject takes.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -297,6 +308,21 @@ impl Casebook {
         self.intake.push(Entry {
             key,
             at,
+            vehicle: vehicle.to_owned(),
+            servings,
+            fed: false,
+        });
+        key
+    }
+
+    /// Keep a daily Ritual and return its key.
+    pub fn ordain(&mut self, at: Time, vehicle: &str, servings: f64) -> u64 {
+        let key = self.mint();
+        self.ritual.push(Ritual {
+            key,
+            at,
+            every_days: 1,
+            first_day: 1,
             vehicle: vehicle.to_owned(),
             servings,
             fed: false,
@@ -513,16 +539,13 @@ impl Casebook {
                     let Some(vehicle) = vehicle(&ritual.vehicle) else {
                         continue;
                     };
-                    let every = u32::from(ritual.every_days);
-                    let first = u32::from(ritual.first_day) - 1;
-                    let hour = ritual.at.duration_since(Time::midnight()).as_secs_f64() / 3600.0;
                     // Counted from the first fall in the Cycle read, so that
                     // its noise holds however long the Routine is kept.
-                    let settled = u64::from(kept / every);
-                    for fall in 0..(kept + cycle) / every {
+                    let settled = u64::from(kept / u32::from(ritual.every_days));
+                    for (fall, at) in (0_u64..).zip(ritual.falls(kept + cycle)) {
                         draughts.push(Draught {
-                            key: ritual.key ^ u64::from(fall).wrapping_sub(settled).rotate_left(32),
-                            at: 24.0 * (f64::from(first + fall * every) - f64::from(kept)) + hour,
+                            key: ritual.key ^ fall.wrapping_sub(settled).rotate_left(32),
+                            at: 24.0f64.mul_add(-f64::from(kept), at),
                             vehicle,
                             servings: ritual.servings,
                             fed: ritual.fed,

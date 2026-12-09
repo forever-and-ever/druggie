@@ -9,10 +9,7 @@ use druggie_engine::ensemble::{Budget, Reading};
 use egui::{Align2, Galley, Pos2, Rect, Sense, Vec2, pos2, vec2};
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{
-    casebook::{Entry, Window},
-    outlook::Outlook,
-};
+use crate::{casebook::Window, outlook::Outlook};
 
 /// The height of one row of a readout, in sizes of its type.
 const PITCH: f32 = 1.4;
@@ -47,7 +44,7 @@ pub fn written(band: [f32; 5], reading: Reading) -> String {
 
 /// The narrowest span the Scope shows, in hours.
 const MIN_SPAN_H: f64 = 1.0;
-/// The widest: the most the Settings can ask for.
+/// The widest dated view: the most the Settings can ask for.
 const MAX_SPAN_H: f64 = *crate::configuration::BACK.end() + *crate::configuration::AHEAD.end();
 /// Zoom per point of wheel travel, as a natural logarithm.
 const WHEEL_RATE: f64 = 0.005;
@@ -59,23 +56,57 @@ const LEAD_H: f64 = 24.0;
 #[derive(Clone, Copy, Default)]
 pub struct Viewport(Option<Window>);
 
-/// The span of time the Scope may be steered within.
+/// The span of time the Scope may be steered within, and the widest view it
+/// may take of it.
 #[derive(Clone, Copy)]
-pub struct Limits(Window);
+pub struct Limits {
+    bounds: Window,
+    widest_h: f64,
+}
 
 impl Limits {
-    pub fn new(home: Window, now: Timestamp, earliest: Option<Timestamp>) -> Self {
+    /// About the present, back to a day before the earliest intake.
+    pub fn dated(home: Window, now: Timestamp, earliest: Option<Timestamp>) -> Self {
         let left_h = earliest.map_or(home.left_h, |at| home.left_h.min(home.hours(at) - LEAD_H));
         let right_h = home.hours(now) + *crate::configuration::AHEAD.end();
-        Self(Window {
+        let span_h = right_h - left_h;
+        Self {
+            bounds: Window {
+                left_h,
+                span_h,
+                ..home
+            },
+            widest_h: MAX_SPAN_H.min(span_h),
+        }
+    }
+
+    /// Within one Cycle, seen whole at the widest.
+    pub const fn cycle(home: Window) -> Self {
+        Self {
+            bounds: home,
+            widest_h: home.span_h,
+        }
+    }
+
+    /// The window simulated for a displaced view: the view with a margin
+    /// either side, so that small moves need no new run, cut back to the
+    /// bounds. A view wider than the widest dated one gets no margin, so
+    /// that its grid is no coarser than the view's own.
+    pub fn cover(self, visible: Window) -> Window {
+        let bounds = self.bounds.rebased(visible.anchor);
+        let span_h = (2.0 * visible.span_h).min(MAX_SPAN_H.max(visible.span_h));
+        let left_h = visible.left_h - (span_h - visible.span_h) / 2.0;
+        let left_h = left_h.max(bounds.left_h.min(visible.left_h));
+        let right_h = (left_h + span_h).min(bounds.right_h().max(visible.right_h()));
+        Window {
             left_h,
             span_h: right_h - left_h,
-            ..home
-        })
+            ..visible
+        }
     }
 
     fn fit(self, mut window: Window) -> Window {
-        let bounds = self.0.rebased(window.anchor);
+        let bounds = self.bounds.rebased(window.anchor);
         if window.span_h <= bounds.span_h {
             window.left_h = window.left_h.clamp(
                 bounds.left_h,
@@ -104,8 +135,7 @@ impl Viewport {
     fn zoom(&mut self, home: Window, limits: Limits, factor: f64, pivot: f64) {
         if factor.is_finite() && factor > 0.0 && (factor - 1.0).abs() > f64::EPSILON {
             let before = self.window(home);
-            let span_h =
-                (before.span_h / factor).clamp(MIN_SPAN_H, MAX_SPAN_H.min(limits.0.span_h));
+            let span_h = (before.span_h / factor).clamp(MIN_SPAN_H, limits.widest_h);
             self.steer(
                 before,
                 limits,
@@ -141,29 +171,74 @@ impl Viewport {
     }
 }
 
-/// The window simulated for a displaced view: the view with a margin either
-/// side, so that small moves need no new run.
-pub fn coverage(window: Window) -> Window {
-    let span_h = (2.0 * window.span_h).min(MAX_SPAN_H);
-    Window {
-        left_h: window.left_h - (span_h - window.span_h) / 2.0,
-        span_h,
-        ..window
+/// How the Scope tells the hours of its window.
+#[derive(Clone, Copy)]
+pub enum Axis<'a> {
+    /// As instants on the clock in this zone.
+    Clock(&'a TimeZone),
+    /// As times of day in a Cycle of this many days.
+    Cycle(u32),
+}
+
+impl Axis<'_> {
+    /// The hour `hour` of `window` as the day it falls on, such as "WED" or
+    /// "DAY 2" (none in a Cycle of one day), and its time of day.
+    fn tell(self, window: Window, hour: f64) -> Option<(String, String)> {
+        match self {
+            Self::Clock(zone) => {
+                let instant = window.instant(hour)?.to_zoned_datetime(zone.clone());
+                Some((
+                    instant.strftime("%a").to_string().to_uppercase(),
+                    instant.strftime("%H:%M").to_string(),
+                ))
+            }
+            Self::Cycle(days) => {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "a Cycle spans at most 28 days of minutes"
+                )]
+                let minutes = (hour * 60.0).round() as i64;
+                let last = i64::from(days) * 1440;
+                // The Cycle's end is the last day's midnight, not a day past it.
+                let (day, minute) = if minutes == last && last > 0 {
+                    (i64::from(days) - 1, 1440)
+                } else {
+                    (minutes.div_euclid(1440), minutes.rem_euclid(1440))
+                };
+                let named = if days > 1 {
+                    format!("DAY {}", day + 1)
+                } else {
+                    String::new()
+                };
+                Some((named, format!("{:02}:{:02}", minute / 60, minute % 60)))
+            }
+        }
+    }
+
+    /// The widest label the graticule may write.
+    const fn widest(self) -> &'static str {
+        match self {
+            Self::Clock(_) => "WED 00:00",
+            Self::Cycle(1) => "00:00",
+            Self::Cycle(_) => "DAY 28 00:00",
+        }
     }
 }
 
 pub struct Scope<'a> {
     pub home: Window,
     pub limits: Limits,
-    pub now: Timestamp,
+    /// Where the present is marked, if anywhere.
+    pub now: Option<Timestamp>,
     pub home_outlook: Option<&'a Outlook>,
     pub displaced_outlook: Option<&'a Outlook>,
     pub serial: u64,
-    pub zone: &'a TimeZone,
+    pub axis: Axis<'a>,
     /// Per substance: its abbreviation and whether its Trace is drawn.
     pub traces: &'a [(&'a str, bool)],
     pub reading: Reading,
-    pub intakes: &'a [Entry],
+    /// When intakes are taken.
+    pub marks: &'a [Timestamp],
 }
 
 struct Frame {
@@ -236,7 +311,7 @@ impl Scope<'_> {
         self,
         ui: &mut egui::Ui,
         viewport: &mut Viewport,
-        back_to_now: impl FnOnce(&mut egui::Ui) -> bool,
+        reset: impl FnOnce(&mut egui::Ui) -> bool,
     ) {
         let arena = ui.available_rect_before_wrap();
         let _arena = ui.allocate_rect(arena, Sense::hover());
@@ -307,8 +382,8 @@ impl Scope<'_> {
                     self.trace(screen, &frame, samples, substance);
                 }
             }
-            for entry in self.intakes {
-                let x = frame.x(window.hours(entry.at));
+            for &mark in self.marks {
+                let x = frame.x(window.hours(mark));
                 if plot.x_range().contains(x) {
                     let base = pos2(x, plot.bottom());
                     screen.flood(
@@ -322,8 +397,9 @@ impl Scope<'_> {
                     );
                 }
             }
-            let now = frame.x(window.hours(self.now));
-            if plot.x_range().contains(now) {
+            if let Some(now) = self.now.map(|now| frame.x(window.hours(now)))
+                && plot.x_range().contains(now)
+            {
                 screen.dashed(
                     &[pos2(now, plot.top()), pos2(now, plot.bottom())],
                     Pen::new(Phosphor::Pale, Weight::Faint).intensity(2.2),
@@ -362,11 +438,11 @@ impl Scope<'_> {
             );
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
-                    .id_salt("scope-back-to-now")
+                    .id_salt("scope-reset")
                     .max_rect(shelf)
                     .layout(egui::Layout::right_to_left(egui::Align::Min)),
             );
-            if back_to_now(&mut child) {
+            if reset(&mut child) {
                 viewport.home();
                 ui.ctx().request_repaint();
             }
@@ -447,7 +523,7 @@ impl Scope<'_> {
         );
         let window = frame.window;
         let label_width = screen
-            .letter("WED 00:00", TypeRole::Annotation, legend)
+            .letter(self.axis.widest(), TypeRole::Annotation, legend)
             .size()
             .x;
         let minimum = 3600.0 * window.span_h * f64::from((label_width + 18.0) / plot.width());
@@ -458,27 +534,32 @@ impl Scope<'_> {
         .into_iter()
         .find(|&seconds| seconds >= minimum)
         .unwrap_or(691_200.0);
-        let anchor = window.anchor.to_zoned_datetime(self.zone.clone());
-        let clock = f64::from(anchor.hour()) * 3600.0
-            + f64::from(anchor.minute()) * 60.0
-            + f64::from(anchor.second());
-        let phase = clock + f64::from(anchor.subsec_nanosecond()) * 1e-9;
-        let zoned_tick =
-            |tick: f64| anchor.checked_add(jiff::SignedDuration::from_secs_f64(tick - clock));
+        // Seconds past the last midnight at the anchor, so that ticks fall on
+        // whole hours of the day.
+        let phase = match self.axis {
+            Axis::Clock(zone) => {
+                let anchor = window.anchor.to_zoned_datetime(zone.clone());
+                anchor
+                    .time()
+                    .duration_since(jiff::civil::Time::midnight())
+                    .as_secs_f64()
+            }
+            Axis::Cycle(_) => 0.0,
+        };
         let mut tick = ((window.left_h * 3600.0 + phase) / every).ceil() * every;
-        let mut prior = zoned_tick(tick - every).ok().map(|at| at.date());
+        // The first label names its day, and so does each that starts another.
+        let mut prior = None;
         while tick <= window.right_h().mul_add(3600.0, phase) {
             let hour = (tick - phase) / 3600.0;
             let x = frame.x(hour);
             screen.ruling(pos2(x, plot.top()), pos2(x, plot.bottom()));
-            if let Ok(instant) = zoned_tick(tick) {
-                let date = instant.date();
-                let label = if prior == Some(date) {
-                    instant.strftime("%H:%M").to_string()
+            if let Some((day, clock)) = self.axis.tell(window, hour) {
+                let label = if day.is_empty() || prior.as_ref() == Some(&day) {
+                    clock
                 } else {
-                    instant.strftime("%a %H:%M").to_string().to_uppercase()
+                    format!("{day} {clock}")
                 };
-                prior = Some(date);
+                prior = Some(day);
                 let galley = screen.letter(label, TypeRole::Annotation, legend);
                 let half = galley.size().x / 2.0;
                 let edge = screen.rect();
@@ -560,10 +641,9 @@ impl Scope<'_> {
         let x = pointer.x;
         screen.hairline(x, plot);
         let mut lines = Vec::new();
-        if let Some(at) = frame.window.instant(hour) {
-            let instant = at.to_zoned_datetime(self.zone.clone());
+        if let Some((day, clock)) = self.axis.tell(frame.window, hour) {
             lines.push(screen.letter(
-                instant.strftime("%a %H:%M").to_string().to_uppercase(),
+                format!("{day} {clock}").trim_start(),
                 TypeRole::Label,
                 Pen::new(Phosphor::Pale, Weight::Bright),
             ));
@@ -717,7 +797,7 @@ mod tests {
             left_h: -12.0,
             span_h: 36.0,
         };
-        let limits = Limits::new(home, now, Some(Timestamp::from_second(-96 * 3600)?));
+        let limits = Limits::dated(home, now, Some(Timestamp::from_second(-96 * 3600)?));
         let mut view = Viewport::default();
         let pivot = 0.7;
         let close = |actual: f64, wanted: f64| {

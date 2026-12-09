@@ -21,13 +21,4 @@ druggie: Bayesian calculator of what remains in the body after an intake; caffei
 ## routes
 - Changing model, likelihood or sampler → `docs/model.md`
 - Adding study, Factor or Vehicle → `docs/ledger.md`
-
-## terms
-- Ledger: audited evidence base under `crates/druggie-engine/ledger/`; ≠ Casebook
-- Casebook: one subject's persisted intakes and held Factors
-- Factor: anything that may move a parameter; held at a Level
-- Ruling: a Factor's verdict on one channel
-- Twin: one simulated body; a joint draw of everything uncertain
-- Scope: phosphor graph instrument, ≠ remit (what model leaves out); Trace: one Substance on it; Reticle: its pointer readout
-- quench: one forge run producing posterior sealed to ledger
-- amount: mg in body; ≠ concentration, mg/L in plasma
+- Naming or reading a domain noun → `docs/glossary.md`
