@@ -4,7 +4,7 @@
 //! holds is a stray: it is reported and left out of the case, never silently
 //! dropped from the record.
 
-use std::{fs, path::Path};
+use std::{fs, io::Write as _, path::Path};
 
 use anyhow::{Context as _, Result, ensure};
 use druggie_engine::{
@@ -382,30 +382,72 @@ impl Window {
 impl Casebook {
     /// The record at `path`, or a fresh one for the ledger's reference adult.
     pub fn open(path: &Path, ledger: &Ledger, today: Date) -> Result<Self> {
-        if !path.is_file() {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "an adult's age in years is far below 2^15"
-            )]
-            let age = ledger.reference.age_years.round() as i16;
-            return Ok(Self {
-                minted: 0,
-                phase_days: 0,
-                subject: Subject {
-                    sex: ledger.reference.sex.into(),
-                    born: today.year() - age,
-                    weight_kg: ledger.reference.weight_kg,
-                },
-                chronicle: Chronicle::Log,
-                holding: Vec::new(),
-                intake: Vec::new(),
-                ritual: Vec::new(),
-            });
+        match fs::metadata(path) {
+            Ok(info) => ensure!(
+                info.is_file(),
+                "expected a casebook file at {}",
+                path.display()
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "an adult's age in years is far below 2^15"
+                )]
+                let age = ledger.reference.age_years.round() as i16;
+                return Ok(Self {
+                    minted: 0,
+                    phase_days: 0,
+                    subject: Subject {
+                        sex: ledger.reference.sex.into(),
+                        born: today.year() - age,
+                        weight_kg: ledger.reference.weight_kg,
+                    },
+                    chronicle: Chronicle::Log,
+                    holding: Vec::new(),
+                    intake: Vec::new(),
+                    ritual: Vec::new(),
+                });
+            }
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("inspect the casebook at {}", path.display()));
+            }
         }
         let text = fs::read_to_string(path)
             .with_context(|| format!("read the casebook at {}", path.display()))?;
-        let casebook: Self = toml::from_str(&text)
+        let mut casebook: Self = toml::from_str(&text)
             .with_context(|| format!("parse the casebook at {}", path.display()))?;
+        ensure!(
+            casebook.subject.weight_kg.is_finite() && casebook.subject.weight_kg > 0.0,
+            "the casebook at {} needs a positive, finite weight",
+            path.display()
+        );
+        // Handwritten records can omit the high-water mark. No future edit
+        // may inherit an existing row's identity or its noise.
+        let mut keys = std::collections::HashSet::new();
+        for (key, servings) in casebook
+            .intake
+            .iter()
+            .map(|entry| (entry.key, entry.servings))
+            .chain(
+                casebook
+                    .ritual
+                    .iter()
+                    .map(|ritual| (ritual.key, ritual.servings)),
+            )
+        {
+            ensure!(
+                keys.insert(key),
+                "the casebook at {} repeats key {key}",
+                path.display()
+            );
+            ensure!(
+                servings.is_finite() && servings >= 0.0,
+                "the casebook at {} needs a finite, nonnegative serving count for key {key}",
+                path.display()
+            );
+            casebook.minted = casebook.minted.max(key);
+        }
         for ritual in &casebook.ritual {
             ensure!(
                 (1..=LONGEST_INTERVAL).contains(&ritual.every_days)
@@ -428,14 +470,35 @@ impl Casebook {
         Ok(casebook)
     }
 
-    /// Write the record to `path`, replacing it whole or not at all.
+    /// Stage privately in the destination directory and commit a whole record.
     pub fn inscribe(&self, path: &Path) -> Result<()> {
         let text = toml::to_string_pretty(self).context("serialise the casebook")?;
-        let scratch = path.with_extension("toml.partial");
-        fs::write(&scratch, text)
-            .with_context(|| format!("write the casebook beside {}", path.display()))?;
-        fs::rename(&scratch, path)
-            .with_context(|| format!("replace the casebook at {}", path.display()))
+        let target = if path.is_symlink() {
+            path.canonicalize()
+                .with_context(|| format!("resolve the casebook at {}", path.display()))?
+        } else {
+            path.to_path_buf()
+        };
+        let mut options = atomic_write_file::OpenOptions::new();
+        #[cfg(unix)]
+        {
+            use atomic_write_file::unix::OpenOptionsExt as _;
+            use std::os::unix::fs::OpenOptionsExt as _;
+
+            options
+                .mode(0o600)
+                .preserve_mode(false)
+                .preserve_owner(false);
+        }
+        let mut scratch = options
+            .open(&target)
+            .with_context(|| format!("stage the casebook beside {}", target.display()))?;
+        scratch
+            .write_all(text.as_bytes())
+            .with_context(|| format!("write the casebook beside {}", target.display()))?;
+        scratch
+            .commit()
+            .with_context(|| format!("replace the casebook at {}", target.display()))
     }
 
     /// Log an intake and return its key.
@@ -493,7 +556,7 @@ impl Casebook {
     /// Whole years the subject has lived by `today`, as closely as a birth
     /// year tells.
     pub fn age(&self, today: Date) -> f64 {
-        f64::from(today.year() - self.subject.born)
+        f64::from(today.year()) - f64::from(self.subject.born)
     }
 
     /// Per substance, in ledger order, its Presence given what the chronicle

@@ -137,7 +137,9 @@ pub struct Druggie {
     zone: TimeZone,
     /// Names in the Casebook the Ledger does not hold.
     strays: Vec<String>,
-    fault: Option<String>,
+    unsaved: Option<String>,
+    unavailable: Option<String>,
+    settings_error: Option<String>,
     mode: Mode,
     reading: scope::Scale,
     /// Per substance, whether the user has asked for its Trace drawn or not.
@@ -394,7 +396,9 @@ impl Druggie {
             displaced_refresh: Instant::now(),
             zone,
             strays: Vec::new(),
-            fault: None,
+            unsaved: None,
+            unavailable: None,
+            settings_error: None,
             mode: Mode::Scope,
             reading: scope::Scale::Exposure(Reading::Amount),
             configuration,
@@ -575,8 +579,13 @@ impl Druggie {
         if let Some(outlook) = self.displaced_oracle.take() {
             self.displaced_outlook = Some(outlook);
         }
-        if let Some(ScribeOutcome::Fault { message, .. }) = self.scribe.take_outcome() {
-            self.fault = Some(format!("THE RECORD WAS NOT SAVED: {message}"));
+        if let Some(outcome) = self.scribe.take_outcome() {
+            self.unsaved = match outcome {
+                ScribeOutcome::Saved { .. } => None,
+                ScribeOutcome::Fault { message, .. } => {
+                    Some(format!("THE RECORD WAS NOT SAVED: {message}"))
+                }
+            };
         }
         let before = self.casebook.clone();
         let settings_invoked = !self.guide.is_open() && self.settings.take_shortcut(&ctx);
@@ -595,6 +604,7 @@ impl Druggie {
         }
         self.paint(ui);
         if self.casebook != before {
+            self.unavailable = None;
             self.scribe.mark();
             self.serial += 1;
             self.displaced_demand = None;
@@ -617,6 +627,7 @@ impl Druggie {
     }
 
     fn apply(&mut self, dispatch: CommandDispatch<'_, Edict>) {
+        self.unavailable = None;
         match dispatch {
             CommandDispatch::Invoke(Edict::Take) => self.take(),
             CommandDispatch::Invoke(Edict::ShowScope) => self.mode = Mode::Scope,
@@ -632,7 +643,7 @@ impl Druggie {
             }
             CommandDispatch::Invoke(Edict::ResetView) => self.viewport.home(),
             CommandDispatch::Refused { reason, .. } => {
-                self.fault = Some(format!("UNAVAILABLE: {reason}"));
+                self.unavailable = Some(format!("UNAVAILABLE: {reason}"));
             }
         }
     }
@@ -650,7 +661,7 @@ impl Druggie {
             self.adopt_configuration();
         }
         if let Err(error) = self.scribe.tend(now, || self.casebook.clone()) {
-            self.fault = Some(format!("THE RECORD WAS NOT SAVED: {error:#}"));
+            self.unsaved = Some(format!("THE RECORD WAS NOT SAVED: {error:#}"));
             return true;
         }
         changed
@@ -666,6 +677,7 @@ impl Druggie {
     }
 
     fn adopt_configuration(&mut self) {
+        self.settings_error = None;
         let live = self.configuration.live();
         self.water.set_wetness(if live.living_water {
             Wetness::Wet
@@ -822,7 +834,7 @@ impl Druggie {
                 }
             }
         });
-        if let Some(fault) = &self.fault {
+        for fault in [&self.unsaved, &self.unavailable].into_iter().flatten() {
             let _fault = ui.label(chrome::TypeRole::Label.text(fault).color(chrome::HOT));
         }
         if !self.strays.is_empty() {
@@ -1463,7 +1475,10 @@ impl Druggie {
         let live = self.configuration.live();
         let (mut living_water, mut font_scale) = (live.living_water, live.font_scale);
         let (mut hours_back, mut hours_ahead) = (live.hours_back, live.hours_ahead);
-        let fault = self.configuration.fault().map(ToString::to_string);
+        let fault = self
+            .settings_error
+            .clone()
+            .or_else(|| self.configuration.fault().map(ToString::to_string));
         let file = fault
             .as_deref()
             .map_or_else(
@@ -1482,6 +1497,17 @@ impl Druggie {
                 let _back = settings.number(HOURS_BACK, &mut hours_back, BACK, 1.0, 0);
                 let _ahead = settings.number(HOURS_AHEAD, &mut hours_ahead, AHEAD, 1.0, 0);
             });
+        if response.reload_requested() {
+            self.settings_error = self
+                .configuration
+                .request_reload()
+                .err()
+                .map(|error| format!("{error:#}"));
+            return;
+        }
+        if !self.configuration.writable() {
+            return;
+        }
         let revised = self.configuration.revise(|configuration| {
             configuration.font_scale = font_scale;
             configuration.living_water = living_water;
@@ -1494,20 +1520,15 @@ impl Druggie {
                 self.adopt_configuration();
             }
             Ok(false) => {}
-            Err(error) => self.fault = Some(format!("SETTINGS: {error:#}")),
-        }
-        if response.reload_requested()
-            && let Err(error) = self.configuration.request_reload()
-        {
-            self.fault = Some(format!("SETTINGS: {error:#}"));
+            Err(error) => self.settings_error = Some(format!("{error:#}")),
         }
     }
 }
 
 impl Drop for Druggie {
     fn drop(&mut self) {
-        // An edit younger than the settle interval has not been inscribed.
-        if self.scribe.deadline().is_some() {
+        // Flush edits still settling, and retry a failed write on orderly exit.
+        if self.scribe.deadline().is_some() || self.unsaved.is_some() {
             let _flushed = self.scribe.flush(self.casebook.clone());
         }
     }

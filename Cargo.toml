@@ -17,6 +17,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 anyhow = "1.0.104"
+atomic-write-file = "0.3.1"
 brass_poolrooms = "0.16.5"
 druggie-contract = { path = "crates/druggie-contract", version = "0.1.0" }
 druggie-engine = { path = "crates/druggie-engine", version = "0.1.0" }
