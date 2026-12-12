@@ -469,6 +469,11 @@ impl Druggie {
         self.census = self
             .casebook
             .census(&self.ledger, |route| self.digest.share(route));
+        if self.casebook.is_blank() {
+            self.outlook = None;
+            self.displaced_outlook = None;
+            return;
+        }
         self.oracle.ask(Demand {
             serial: self.serial,
             window: self.home,
@@ -573,10 +578,14 @@ impl Druggie {
         if self.configuration.fault().is_some() {
             self.settings.require_attention(&ctx);
         }
-        if let Some(outlook) = self.oracle.take() {
+        if let Some(outlook) = self.oracle.take()
+            && outlook.serial == self.serial
+        {
             self.outlook = Some(outlook);
         }
-        if let Some(outlook) = self.displaced_oracle.take() {
+        if let Some(outlook) = self.displaced_oracle.take()
+            && outlook.serial == self.serial
+        {
             self.displaced_outlook = Some(outlook);
         }
         if let Some(outcome) = self.scribe.take_outcome() {
@@ -865,9 +874,17 @@ impl Druggie {
     }
 
     fn now(&mut self, ui: &mut egui::Ui, present: Timestamp) {
-        let Some(outlook) = &self.outlook else {
+        let Some(outlook) = self
+            .outlook
+            .as_ref()
+            .filter(|outlook| outlook.serial == self.serial)
+        else {
             return;
         };
+        if outlook.grid.is_empty() {
+            ui.label(chrome::muted("NO ESTIMATE"));
+            return;
+        }
         let now_h = outlook.window.hours(present);
         let at = outlook
             .grid

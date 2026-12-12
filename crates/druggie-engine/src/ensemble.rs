@@ -110,7 +110,8 @@ const fn stream(layer: u64, realisation: u64) -> u64 {
 /// Every Twin's amounts and concentrations at every grid time.
 #[derive(Clone, Debug)]
 pub struct Raw {
-    twins: usize,
+    /// Original Twin positions, including holes left by a failed course.
+    complete: Vec<bool>,
     times: usize,
     substances: usize,
     /// Milligrams in the body, indexed `[twin][time][substance]`.
@@ -145,6 +146,7 @@ pub fn simulate(
     assert!(!posterior.is_empty(), "an ensemble needs posterior draws");
     let (times, substances) = (case.grid.len(), model.substances());
     let stride = times * substances;
+    let mut complete = vec![stride > 0; twins];
     let mut amount = vec![0.0_f32; twins * stride];
     let mut concentration = vec![0.0_f32; twins * stride];
     let mut pressure = vec![0.0; twins * times];
@@ -153,8 +155,9 @@ pub fn simulate(
             .par_chunks_mut(PACK * stride)
             .zip(concentration.par_chunks_mut(PACK * stride))
             .zip(pressure.par_chunks_mut(PACK * times))
+            .zip(complete.par_chunks_mut(PACK))
             .enumerate()
-            .for_each(|(pack, ((amount, concentration), pressure))| {
+            .for_each(|(pack, (((amount, concentration), pressure), complete))| {
                 run(
                     model,
                     posterior,
@@ -162,11 +165,12 @@ pub fn simulate(
                     streams,
                     pack * PACK,
                     [amount, concentration, pressure],
+                    complete,
                 );
             });
     }
     Raw {
-        twins,
+        complete,
         times,
         substances,
         amount,
@@ -184,6 +188,7 @@ fn run(
     streams: Streams,
     first: usize,
     [amount, concentration, pressure]: [&mut [f32]; 3],
+    complete: &mut [bool],
 ) {
     type Pack = Lanes<PACK>;
     let (times, substances) = (case.grid.len(), model.substances());
@@ -264,13 +269,13 @@ fn run(
     if let Some(cycle) = case.cycle_h
         && !seat(model, &mut course, &inflow, cycle)
     {
+        complete.fill(false);
         for values in [amount, concentration, pressure] {
             values.fill(f32::NAN);
         }
         return;
     }
-    let held = amount.len() / (times * substances);
-    integrate(
+    let effort = integrate(
         &model.pressor,
         &course,
         &case.grid,
@@ -278,18 +283,20 @@ fn run(
         |time, state| {
             let regime = course.regime_at(case.grid[time]);
             let [fast, slow] = model.pressor.pressure_slots().map(|slot| state[slot]);
-            for lane in 0..held {
+            for (lane, valid) in complete.iter_mut().enumerate() {
                 #[expect(clippy::cast_possible_truncation, reason = "display precision")]
                 {
-                    pressure[lane * times + time] = model.calibration.change(
+                    let slot = lane * times + time;
+                    pressure[slot] = model.calibration.change(
                         model.milligrams(model.caffeine, fast.0[lane]),
                         model.milligrams(model.caffeine, slow.0[lane]),
                     ) as f32;
+                    *valid &= pressure[slot].is_finite();
                 }
             }
             for (substance, &micromoles) in state[..substances].iter().enumerate() {
                 let molar = micromoles / regime.volume[substance];
-                for lane in 0..held {
+                for (lane, valid) in complete.iter_mut().enumerate() {
                     let slot = (lane * times + time) * substances + substance;
                     #[expect(
                         clippy::cast_possible_truncation,
@@ -298,11 +305,15 @@ fn run(
                     {
                         amount[slot] = model.milligrams(substance, micromoles.0[lane]) as f32;
                         concentration[slot] = model.milligrams(substance, molar.0[lane]) as f32;
+                        *valid &= amount[slot].is_finite() && concentration[slot].is_finite();
                     }
                 }
             }
         },
     );
+    if effort.abandoned {
+        complete.fill(false);
+    }
 }
 
 /// Seat a body at the settled load of `inflow`, micromoles per hour of each
@@ -356,9 +367,12 @@ fn seat<R: Real>(model: &Model, course: &mut Course<R>, inflow: &[R], cycle: f64
     // Solve the cycle boundary condition rather than assuming a number of days.
     for iteration in 0..2048 {
         let mut next = load.clone();
-        integrate(topology, &orbit, &[end], STEPPING, |_, state| {
+        let effort = integrate(topology, &orbit, &[end], STEPPING, |_, state| {
             next.copy_from_slice(&state[..load.len()]);
         });
+        if effort.abandoned {
+            return false;
+        }
         let converged = next
             .iter()
             .zip(&load)
@@ -380,12 +394,15 @@ fn seat<R: Real>(model: &Model, course: &mut Course<R>, inflow: &[R], cycle: f64
     // For a periodic driving concentration the one-cycle map of each link
     // is x ↦ exp(-kP) x + b. One pass from zero yields b.
     let mut links = [R::ZERO; 2];
-    integrate(topology, &orbit, &[end], STEPPING, |_, state| {
+    let effort = integrate(topology, &orbit, &[end], STEPPING, |_, state| {
         links = array::from_fn(|i| {
             state[topology.pressure_slots()[i]]
                 .scale(-1.0 / (-model.calibration.rates_per_hour[i] * cycle).exp_m1())
         });
     });
+    if effort.abandoned {
+        return false;
+    }
     course.events = std::iter::once((start, Event::Pressor(links)))
         .chain(
             orbit
@@ -398,29 +415,57 @@ fn seat<R: Real>(model: &Model, course: &mut Course<R>, inflow: &[R], cycle: f64
 }
 
 impl Raw {
+    /// Number of Twins requested, including unfinished courses.
     pub const fn twins(&self) -> usize {
-        self.twins
+        self.complete.len()
+    }
+
+    /// Number of Twins that produced finite readings across the entire course.
+    pub fn completed(&self) -> usize {
+        self.survivors().count()
+    }
+
+    fn survivors(&self) -> impl Iterator<Item = usize> {
+        self.complete
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &ok)| ok.then_some(index))
+    }
+
+    // Every time, substance and reading must describe the same population.
+    fn reduce<T: Send>(
+        &self,
+        at: impl Fn(usize, usize) -> f32 + Sync,
+        summarize: fn(&mut [f32]) -> T,
+    ) -> Vec<T> {
+        let twins: Vec<_> = self.survivors().collect();
+        if twins.is_empty() {
+            return Vec::new();
+        }
+        (0..self.times)
+            .into_par_iter()
+            .map_init(
+                || Vec::with_capacity(twins.len()),
+                |values, time| {
+                    values.clear();
+                    values.extend(twins.iter().map(|&twin| at(twin, time)));
+                    summarize(values)
+                },
+            )
+            .collect()
     }
 
     /// Population-model ΔMAP summary, not an individual pressure interval.
+    /// Empty if no Twin completed the course.
     pub fn pressure_curve(&self) -> Vec<f32> {
-        (0..self.times)
-            .into_par_iter()
-            .map(|time| {
-                let mut values: Vec<_> = self
-                    .pressure
-                    .iter()
-                    .skip(time)
-                    .step_by(self.times)
-                    .copied()
-                    .collect();
-                let mid = values.len() / 2;
-                values
-                    .select_nth_unstable_by(mid, f32::total_cmp)
+        self.reduce(
+            |twin, time| self.pressure[twin * self.times + time],
+            |values| {
+                *values
+                    .select_nth_unstable_by(values.len() / 2, f32::total_cmp)
                     .1
-                    .to_owned()
-            })
-            .collect()
+            },
+        )
     }
 
     fn values(&self, reading: Reading) -> &[f32] {
@@ -430,20 +475,18 @@ impl Raw {
         }
     }
 
-    /// One Twin's reading of one substance at one grid time.
+    /// One original Twin's unfiltered reading. An abandoned course may
+    /// contain non-finite values; use the summaries for presentation.
     pub fn at(&self, reading: Reading, twin: usize, time: usize, substance: usize) -> f32 {
         self.values(reading)[(twin * self.times + time) * self.substances + substance]
     }
 
     /// Per grid time, the [`LEVELS`] quantiles of one substance's reading
-    /// across the Twins.
+    /// across completed Twins. Empty if none finished.
     pub fn bands(&self, reading: Reading, substance: usize) -> Vec<[f32; 5]> {
-        (0..self.times)
-            .into_par_iter()
-            .map(|time| {
-                let mut across: Vec<f32> = (0..self.twins)
-                    .map(|twin| self.at(reading, twin, time, substance))
-                    .collect();
+        self.reduce(
+            |twin, time| self.at(reading, twin, time, substance),
+            |across| {
                 across.sort_unstable_by(f32::total_cmp);
                 LEVELS.map(|level| {
                     #[expect(
@@ -455,8 +498,8 @@ impl Raw {
                     let place = (level * (across.len() - 1) as f64).round() as usize;
                     across[place]
                 })
-            })
-            .collect()
+            },
+        )
     }
 }
 
@@ -496,8 +539,91 @@ pub const fn companions() -> [Streams; 3] {
     ]
 }
 
+/// The same original Twins in all four streams, never independently
+/// compacted. A longer base can supply the prefix the companions drew.
+pub struct Pairing<'a> {
+    streams: [&'a Raw; 4],
+    twins: Vec<usize>,
+}
+
+impl<'a> Pairing<'a> {
+    /// # Panics
+    ///
+    /// Panics for unequal companion shapes, a shorter base, or different grid lengths
+    /// or substance counts.
+    pub fn new(base: &'a Raw, companions: &'a [Raw; 3]) -> Self {
+        let count = companions[0].twins();
+        assert!(
+            base.twins() >= count
+                && companions.iter().all(|raw| raw.twins() == count
+                    && raw.times == base.times
+                    && raw.substances == base.substances),
+            "budget companions must match the base or a prefix of it"
+        );
+        let [a, b, c] = companions;
+        let streams = [base, a, b, c];
+        let twins = (0..count)
+            .filter(|&twin| streams.iter().all(|raw| raw.complete[twin]))
+            .collect();
+        Self { streams, twins }
+    }
+
+    /// Twins with a complete course in every stream.
+    pub const fn completed(&self) -> usize {
+        self.twins.len()
+    }
+
+    /// Per grid time, the budget of one reading, absent when fewer than two
+    /// matched Twins remain or when they agree.
+    pub fn budget(&self, reading: Reading, substance: usize) -> Vec<Option<Budget>> {
+        let times = self.streams[0].times;
+        if self.completed() < 2 {
+            return vec![None; times];
+        }
+        #[expect(clippy::cast_precision_loss, reason = "a Twin count is far below 2^52")]
+        let count = self.completed() as f64;
+        (0..times)
+            .map(|time| {
+                // Centre first: cancellation in E[XY] - E[X]E[Y] can overwhelm
+                // the variation between almost identical courses.
+                let rows = self.twins.iter().map(|&twin| {
+                    self.streams
+                        .map(|raw| f64::from(raw.at(reading, twin, time, substance)))
+                });
+                let sums = rows
+                    .clone()
+                    .fold([0.0; 4], |sums, row| array::from_fn(|i| sums[i] + row[i]));
+                let means = sums.map(|sum| sum / count);
+                let products = rows.fold([0.0; 4], |sums, row| {
+                    let base = row[0] - means[0];
+                    array::from_fn(|i| sums[i] + base * (row[i] - means[i]))
+                });
+                let [total, evidence, person, product] = products.map(|sum| sum / count);
+                if total == 0.0 {
+                    return None;
+                }
+                // Sampling noise can reverse successive cumulative shares.
+                let evidence = evidence.clamp(0.0, total);
+                let person = person.clamp(evidence, total);
+                let product = product.clamp(person, total);
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "a share lies within the unit interval"
+                )]
+                let share = |variance: f64| (variance / total) as f32;
+                Some(Budget {
+                    evidence: share(evidence),
+                    person: share(person - evidence),
+                    product: share(product - person),
+                    occasion: share(total - product),
+                })
+            })
+            .collect()
+    }
+}
+
 /// Per grid time, the budget of one substance's reading, or none where the
-/// Twins agree and leave no variance to share out. `base` and the
+/// matched Twins are too few or leave no variance to share out. `base` and the
 /// `companions` share posterior draws Twin for Twin and were run under
 /// [`Streams::BASE`] and [`companions`]; the covariance between the base and
 /// a companion is the variance owned by the layers they share.
@@ -511,59 +637,12 @@ pub fn budget(
     reading: Reading,
     substance: usize,
 ) -> Vec<Option<Budget>> {
-    assert!(
-        companions
-            .iter()
-            .all(|raw| raw.twins == base.twins && raw.times == base.times),
+    assert_eq!(
+        base.twins(),
+        companions[0].twins(),
         "ensembles compared for a budget must share their shape"
     );
-    #[expect(clippy::cast_precision_loss, reason = "a Twin count is far below 2^52")]
-    let count = base.twins as f64;
-    (0..base.times)
-        .map(|time| {
-            let column = |raw: &Raw| -> Vec<f64> {
-                (0..raw.twins)
-                    .map(|twin| f64::from(raw.at(reading, twin, time, substance)))
-                    .collect()
-            };
-            let own = column(base);
-            let mean = |values: &[f64]| values.iter().sum::<f64>() / count;
-            let centre = mean(&own);
-            let shared = |other: &Raw| {
-                let other = column(other);
-                let other_centre = mean(&other);
-                own.iter()
-                    .zip(&other)
-                    .map(|(left, right)| (left - centre) * (right - other_centre))
-                    .sum::<f64>()
-                    / count
-            };
-            let total = shared(base);
-            // Sampling noise can order the cumulative shares wrongly; each
-            // is held between its predecessor and the whole.
-            let mut rungs = [0.0; 4];
-            let mut floor = 0.0_f64;
-            for (rung, companion) in rungs.iter_mut().zip(companions) {
-                floor = shared(companion).clamp(floor, total.max(floor));
-                *rung = floor;
-            }
-            rungs[3] = total.max(floor);
-            let share = |upper: f64, lower: f64| {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "a share lies within the unit interval"
-                )]
-                let share = ((upper - lower) / total) as f32;
-                share
-            };
-            (total > 0.0).then(|| Budget {
-                evidence: share(rungs[0], 0.0),
-                person: share(rungs[1], rungs[0]),
-                product: share(rungs[2], rungs[1]),
-                occasion: share(rungs[3], rungs[2]),
-            })
-        })
-        .collect()
+    Pairing::new(base, companions).budget(reading, substance)
 }
 
 #[cfg(test)]

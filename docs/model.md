@@ -154,6 +154,13 @@ base and a companion is the variance owned by the layers they share. The
 shares are named EVIDENCE (the posterior), YOU (the person), PRODUCT and
 OCCASION.
 
+If the Cycle fails to settle, the solver runs out of steps, or a reading
+is not finite, the entire affected course is excluded at every grid time.
+The Scope reports incomplete Twins rather than treating them as zero.
+The variance budget uses only Twin indices that finished in all four
+ensembles, and needs at least two such matches. With no complete base
+course there is no estimate.
+
 For each Twin a Cycle repeats its serving strengths and absorption rates.
 Each dose leaves a geometric series of gut remnants at the cycle boundary.
 The solver sums those series and iterates the Cycle's nonlinear plasma

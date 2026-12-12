@@ -348,23 +348,9 @@ fn stride(span: f32, most: f32) -> f32 {
 }
 
 impl Scope<'_> {
-    pub fn show(
-        self,
-        ui: &mut egui::Ui,
-        viewport: &mut Viewport,
-        reset: impl FnOnce(&mut egui::Ui) -> bool,
-    ) {
-        let arena = ui.available_rect_before_wrap();
-        let _arena = ui.allocate_rect(arena, Sense::hover());
-        let plot = Rect::from_min_max(arena.min + vec2(58.0, 14.0), arena.max - vec2(16.0, 30.0));
-        if !plot.is_positive() {
-            Tube::new(0).show(ui, arena, |_| {});
-            return;
-        }
-        let response = ui.interact(plot, ui.id().with("scope-plot"), Sense::click_and_drag());
-        self.steer(ui, &response, viewport, plot);
+    fn selected(&self, viewport: &Viewport) -> Option<&Outlook> {
         let window = viewport.window(self.home);
-        let outlook = if viewport.displaced().is_some() {
+        if viewport.displaced().is_some() {
             [self.home_outlook, self.displaced_outlook]
                 .into_iter()
                 .flatten()
@@ -376,7 +362,49 @@ impl Scope<'_> {
                 })
         } else {
             self.home_outlook
-        };
+        }
+    }
+
+    pub fn show(
+        self,
+        ui: &mut egui::Ui,
+        viewport: &mut Viewport,
+        reset: impl FnOnce(&mut egui::Ui) -> bool,
+    ) {
+        if let Some(outlook) = self
+            .selected(viewport)
+            .filter(|outlook| outlook.serial == self.serial)
+            && (outlook.missing > 0 || outlook.unmatched > 0)
+        {
+            let twins = outlook.twins;
+            let incomplete = outlook.missing;
+            let unmatched = outlook.unmatched;
+            let warning = if unmatched == 0 {
+                format!("{twins} TWINS FINISHED · {incomplete} INCOMPLETE")
+            } else if incomplete == 0 {
+                format!("{twins} TWINS FINISHED · {unmatched} UNMATCHED FOR VARIANCE")
+            } else {
+                format!(
+                    "{twins} TWINS FINISHED · {incomplete} INCOMPLETE · {unmatched} UNMATCHED FOR VARIANCE"
+                )
+            };
+            ui.label(
+                TypeRole::Label
+                    .text(warning)
+                    .color(brass_poolrooms::chrome::HOT),
+            );
+        }
+        let arena = ui.available_rect_before_wrap();
+        let _arena = ui.allocate_rect(arena, Sense::hover());
+        let plot = Rect::from_min_max(arena.min + vec2(58.0, 14.0), arena.max - vec2(16.0, 30.0));
+        if !plot.is_positive() {
+            Tube::new(0).show(ui, arena, |_| {});
+            return;
+        }
+        let response = ui.interact(plot, ui.id().with("scope-plot"), Sense::click_and_drag());
+        self.steer(ui, &response, viewport, plot);
+        let window = viewport.window(self.home);
+        let outlook = self.selected(viewport);
         let samples = outlook.and_then(|outlook| Samples::new(outlook, window));
         let shown: Vec<usize> = (0..self.traces.len())
             .filter(|&substance| self.traces[substance].1)
@@ -412,11 +440,17 @@ impl Scope<'_> {
         });
         Tube::new(picture).show(ui, arena, |screen| {
             self.graticule(screen, &frame, step);
-            if outlook.is_none() {
+            if samples.is_none() {
                 screen.write(
                     plot.center(),
                     Align2::CENTER_CENTER,
-                    "ESTIMATING",
+                    if outlook
+                        .is_some_and(|outlook| outlook.serial == self.serial && outlook.twins == 0)
+                    {
+                        "NO ESTIMATE"
+                    } else {
+                        "ESTIMATING"
+                    },
                     TypeRole::Annotation,
                     Pen::new(Phosphor::Legend, Weight::Bright),
                 );
@@ -466,6 +500,7 @@ impl Scope<'_> {
                 );
             }
             if let Some(samples) = &samples
+                && samples.outlook.serial == self.serial
                 && !response.dragged()
                 && let Some(pointer) = response.hover_pos()
                 && plot.contains(pointer)

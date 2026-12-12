@@ -5,16 +5,13 @@
 //! stages of an older one have not begun.
 
 use std::{
-    sync::{
-        Arc,
-        mpsc::{Receiver, Sender, channel},
-    },
+    sync::Arc,
     thread::{self, JoinHandle},
 };
 
 use anyhow::{Context as _, Result};
 use druggie_engine::{
-    ensemble::{Budget, Case, Raw, Reading, Streams, budget, companions, simulate},
+    ensemble::{Budget, Case, Pairing, Raw, Reading, Streams, companions, simulate},
     model::Model,
     posterior::Posterior,
 };
@@ -67,89 +64,117 @@ pub type Bands = Readings<Vec<[f32; 5]>>;
 pub type Budgets = Readings<Vec<Option<Budget>>>;
 
 /// What the ensemble says about one case.
+#[derive(Clone)]
 pub struct Outlook {
     pub serial: u64,
     /// The span of time the grid covers, with the anchor its hours are told from.
     pub window: Window,
     /// The hours the bands are read at.
-    pub grid: Vec<f64>,
+    pub grid: Arc<[f64]>,
     /// Per substance, in ledger order.
-    pub bands: Vec<Bands>,
-    pub pressure: Vec<f32>,
+    pub bands: Arc<[Bands]>,
+    pub pressure: Arc<[f32]>,
+    /// Complete courses, not the number requested.
     pub twins: usize,
+    pub missing: usize,
+    pub unmatched: usize,
     /// Per substance, in ledger order; absent until the last stage.
-    pub budget: Option<Vec<Budgets>>,
+    pub budget: Option<Arc<[Budgets]>>,
 }
 
 pub struct Oracle {
     demands: Option<SupersedingSender<Demand>>,
-    outlooks: Receiver<Outlook>,
+    outlooks: SupersedingReceiver<Outlook>,
     thread: Option<JoinHandle<()>>,
 }
 
-fn bands(model: &Model, raw: &Raw) -> Vec<Bands> {
-    (0..model.substances())
-        .map(|substance| Readings::each(|reading| raw.bands(reading, substance)))
-        .collect()
+impl Outlook {
+    fn summarize(demand: &Demand, model: &Model, raw: &Raw) -> Self {
+        let twins = raw.completed();
+        Self {
+            serial: demand.serial,
+            window: demand.window,
+            grid: if twins == 0 {
+                Arc::default()
+            } else {
+                demand.case.grid.as_slice().into()
+            },
+            bands: (0..model.substances())
+                .map(|substance| Readings::each(|reading| raw.bands(reading, substance)))
+                .collect(),
+            pressure: raw.pressure_curve().into(),
+            twins,
+            missing: raw.twins() - twins,
+            unmatched: 0,
+            budget: None,
+        }
+    }
 }
 
-/// Answer demands until none can come, yielding to a newer demand between
-/// stages.
+/// The two mailboxes retain only the newest demand and the newest answer.
 fn serve(
     model: &Model,
     posterior: &Posterior,
     demands: &SupersedingReceiver<Demand>,
-    outlooks: &Sender<Outlook>,
+    outlooks: &SupersedingSender<Outlook>,
     wake: &NativeWake,
 ) {
+    let publish = |outlook| {
+        if outlooks.offer(outlook).is_err() {
+            return false;
+        }
+        let _woken = wake.request_repaint();
+        true
+    };
     let mut pending = demands.recv().ok();
     while let Some(demand) = pending.take() {
-        let publish = |twins: usize, raw: &Raw, budget: Option<Vec<Budgets>>| {
-            let sent = outlooks.send(Outlook {
-                serial: demand.serial,
-                window: demand.window,
-                grid: demand.case.grid.clone(),
-                bands: bands(model, raw),
-                pressure: raw.pressure_curve(),
-                twins,
-                budget,
-            });
-            let _woken = wake.request_repaint();
-            sent.is_ok()
+        let mut superseded = || match demands.try_recv() {
+            Ok(fresh) => {
+                pending = Some(fresh);
+                true
+            }
+            Err(error) => error.is_disconnected(),
         };
-        let run = |twins: usize, streams: Streams| {
-            simulate(model, posterior, &demand.case, twins, streams)
-        };
-        let newer = || demands.try_recv().ok();
-        let alive = publish(PREVIEW, &run(PREVIEW, Streams::BASE), None);
-        pending = newer();
-        if !alive {
+        let run = |twins, streams| simulate(model, posterior, &demand.case, twins, streams);
+        let preview = Outlook::summarize(&demand, model, &run(PREVIEW, Streams::BASE));
+        if !publish(preview) {
             return;
         }
-        if pending.is_none() {
-            let refined = run(REFINED, Streams::BASE);
-            let alive = publish(REFINED, &refined, None);
-            pending = newer();
-            if !alive {
+        if superseded() {
+            continue;
+        }
+        let base = run(REFINED, Streams::BASE);
+        if superseded() {
+            continue;
+        }
+        let mut outlook = Outlook::summarize(&demand, model, &base);
+        if !publish(outlook.clone()) {
+            return;
+        }
+        if outlook.twins >= 2 {
+            // Draws are keyed by original Twin index; the refinement already
+            // contains the base for these shorter companion runs.
+            let [a, b, c] = companions();
+            let mut companion = |stream| (!superseded()).then(|| run(APPORTIONED, stream));
+            let mut run_all = || Some([companion(a)?, companion(b)?, companion(c)?]);
+            let Some(others) = run_all() else {
+                continue;
+            };
+            if superseded() {
+                continue;
+            }
+            let paired = Pairing::new(&base, &others);
+            outlook.unmatched = APPORTIONED - paired.completed();
+            outlook.budget = Some(
+                (0..model.substances())
+                    .map(|substance| Readings::each(|reading| paired.budget(reading, substance)))
+                    .collect(),
+            );
+            if !publish(outlook) {
                 return;
             }
-            if pending.is_none() {
-                let base = run(APPORTIONED, Streams::BASE);
-                let others = companions().map(|streams| run(APPORTIONED, streams));
-                let shares = (0..model.substances())
-                    .map(|substance| {
-                        Readings::each(|reading| budget(&base, &others, reading, substance))
-                    })
-                    .collect();
-                if !publish(REFINED, &refined, Some(shares)) {
-                    return;
-                }
-                pending = newer();
-            }
         }
-        if pending.is_none() {
-            pending = demands.recv().ok();
-        }
+        pending = demands.recv().ok();
     }
 }
 
@@ -160,7 +185,7 @@ impl Oracle {
         posterior: Arc<Posterior>,
     ) -> Result<Self> {
         let (demands, work) = superseding_channel::<Demand>();
-        let (publish, outlooks) = channel();
+        let (publish, outlooks) = superseding_channel();
         let wake = NativeWake::from_context(ctx);
         let thread = thread::Builder::new()
             .name("druggie-oracle".to_owned())
@@ -183,7 +208,7 @@ impl Oracle {
 
     /// The newest outlook that has arrived, if any has.
     pub fn take(&self) -> Option<Outlook> {
-        self.outlooks.try_iter().last()
+        self.outlooks.try_recv().ok()
     }
 }
 
