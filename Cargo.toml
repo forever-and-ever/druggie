@@ -1,6 +1,7 @@
 [workspace]
 members = [
   "crates/druggie",
+  "crates/druggie-acceptance",
   "crates/druggie-contract",
   "crates/druggie-engine",
   "crates/druggie-forge",

@@ -402,6 +402,7 @@ impl Scope<'_> {
             return;
         }
         let response = ui.interact(plot, ui.id().with("scope-plot"), Sense::click_and_drag());
+        eternalist_apps::witness::response(ui, druggie_contract::Target::Plot, &response);
         self.steer(ui, &response, viewport, plot);
         let window = viewport.window(self.home);
         let outlook = self.selected(viewport);

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+cargo build --release --locked -p druggie --features egui-test -p druggie-acceptance
+target=$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)
+exec "$target/release/druggie-acceptance" "$target/release/druggie" "${1:-$root/.artifacts/acceptance}"

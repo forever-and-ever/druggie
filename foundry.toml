@@ -42,3 +42,11 @@ laws = ["lifecycle"]
 run = ["scripts/prove-runtime"]
 coordinates = ["linux-x86_64"]
 timeout-minutes = 45
+
+[[proofs]]
+name = "native-acceptance"
+laws = ["native-acceptance"]
+run = ["scripts/test-acceptance"]
+setup = "x11"
+coordinates = ["linux-x86_64"]
+timeout-minutes = 45

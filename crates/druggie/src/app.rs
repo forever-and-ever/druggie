@@ -15,6 +15,7 @@ use brass_poolrooms::{
     },
     water::{Domain, Surface, Wetness},
 };
+use druggie_contract::Target;
 use druggie_engine::{
     ensemble::Reading,
     ledger::{Ledger, Name, Vehicle},
@@ -28,6 +29,7 @@ use eternalist_apps::{
     configuration::ConfigurationLedger,
     panel_navigation::PanelNavigator,
     settings::{SettingSpec, SettingsFile, SettingsSheet},
+    witness,
 };
 use jiff::{
     Timestamp,
@@ -286,6 +288,7 @@ fn portion(
         .size(MechanismSize::Small)
         .show(ui);
     water.checkbox(&fed);
+    witness::response(ui, Target::WithFood, &fed);
 }
 
 /// A whole number of days from 1 to `most`, between its labels.
@@ -686,6 +689,15 @@ impl Druggie {
             .show(ui, |ui| self.inspector(ui, &mut panels));
         self.panels = panels;
         inspector.agitate(&mut self.water);
+
+        // Brass names a Section after its heading. The inspector and the
+        // Ledger each have FACTORS, so qualify the inspector before the
+        // central panel contributes its own headings.
+        #[cfg(feature = "egui-test")]
+        for anchor in brass_poolrooms::instrumentation::take(ui.ctx()) {
+            let identity = anchor.identity.map(|name| format!("inspector/{name}"));
+            brass_poolrooms::instrumentation::record(ui, anchor.path, identity, anchor.rect);
+        }
         let _center = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -1095,6 +1107,7 @@ impl Druggie {
                         .desired_width(f32::INFINITY),
                 );
                 search.request_focus();
+                witness::response(ui, Target::FactorSearch, &search);
                 let needle = self.factor_search.trim().to_lowercase();
                 let found = |text: &str| text.to_lowercase().contains(&needle);
                 let matches: Vec<usize> = [true, false]
@@ -1129,6 +1142,7 @@ impl Druggie {
                     ui.close();
                 }
             });
+        witness::response(ui, Target::AddFactor, &picker.response);
         if picker.response.clicked() {
             self.water.click(picker.response.rect);
         }
@@ -1218,6 +1232,7 @@ impl Druggie {
             );
             let open = self.open == Some(entry.key);
             let (axed, summary) = row(ui, &mut self.water, &title, open);
+            witness::response(ui, Target::Intake(entry.key), &summary);
             if axed {
                 condemned = Some(index);
                 continue;
