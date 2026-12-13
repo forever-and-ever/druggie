@@ -519,38 +519,24 @@ impl Druggie {
                 .intake
                 .iter()
                 .max_by_key(|entry| entry.at)
-                .map(|entry| entry.vehicle.clone()),
+                .map(|entry| entry.vehicle.as_str()),
             Chronicle::Routine => self
                 .casebook
                 .ritual
                 .iter()
                 .max_by_key(|ritual| ritual.key)
-                .map(|ritual| ritual.vehicle.clone()),
+                .map(|ritual| ritual.vehicle.as_str()),
         };
         let Some(vehicle) = last
-            .and_then(|name| self.ledger.vehicles.get(&Name::new(&name)))
+            .and_then(|name| self.ledger.vehicles.get(&Name::new(name)))
             .or_else(|| self.ledger.vehicles.iter().next())
         else {
             return;
         };
-        let now = Timestamp::now();
-        self.open = Some(match self.casebook.chronicle {
-            Chronicle::Log => self
-                .casebook
-                .log(now, vehicle.id.as_str(), vehicle.serving.usual),
-            Chronicle::Routine => {
-                let time = now.to_zoned_datetime(self.zone.clone()).time();
-                let minutes =
-                    (i16::from(time.hour()) * 60 + i16::from(time.minute()) + 2) / 5 * 5 % 1440;
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "an hour and a minute of the day"
-                )]
-                let at = jiff::civil::time((minutes / 60) as i8, (minutes % 60) as i8, 0, 0);
-                self.casebook
-                    .ordain(at, vehicle.id.as_str(), vehicle.serving.usual)
-            }
-        });
+        match self.casebook.take(vehicle, Timestamp::now(), &self.zone) {
+            Ok(key) => self.open = Some(key),
+            Err(fault) => self.unavailable = Some(fault.to_string()),
+        }
     }
 
     /// Tell the Casebook as a log or as a Routine, and show it whole.

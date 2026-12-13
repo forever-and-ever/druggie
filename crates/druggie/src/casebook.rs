@@ -502,37 +502,47 @@ impl Casebook {
             .with_context(|| format!("replace the casebook at {}", target.display()))
     }
 
-    /// Log an intake and return its key.
-    pub fn log(&mut self, at: Timestamp, vehicle: &str, servings: f64) -> u64 {
-        let key = self.mint();
-        self.intake.push(Entry {
-            key,
-            at,
-            vehicle: vehicle.to_owned(),
-            servings,
-            fed: false,
-        });
-        key
-    }
-
-    /// Keep a daily Ritual and return its key.
-    pub fn ordain(&mut self, at: Time, vehicle: &str, servings: f64) -> u64 {
-        let key = self.mint();
-        self.ritual.push(Ritual {
-            key,
-            at,
-            every_days: 1,
-            first_day: 1,
-            vehicle: vehicle.to_owned(),
-            servings,
-            fed: false,
-        });
-        key
-    }
-
-    const fn mint(&mut self) -> u64 {
-        self.minted += 1;
-        self.minted
+    /// Record one usual serving, or leave the Casebook untouched if every
+    /// key has been issued. A Routine repeats at the nearest five minutes.
+    pub fn take(
+        &mut self,
+        vehicle: &ledger::Vehicle,
+        now: Timestamp,
+        zone: &TimeZone,
+    ) -> Result<u64> {
+        let key = self
+            .minted
+            .checked_add(1)
+            .context("This Casebook has used its last intake key.")?;
+        let servings = vehicle.serving.usual;
+        let vehicle = vehicle.id.as_str().to_owned();
+        match self.chronicle {
+            Chronicle::Log => self.intake.push(Entry {
+                key,
+                at: now,
+                vehicle,
+                servings,
+                fed: false,
+            }),
+            Chronicle::Routine => {
+                let at = now
+                    .to_zoned_datetime(zone.clone())
+                    .time()
+                    .round((jiff::Unit::Minute, 5))
+                    .context("round the Ritual to five minutes")?;
+                self.ritual.push(Ritual {
+                    key,
+                    at,
+                    every_days: 1,
+                    first_day: 1,
+                    vehicle,
+                    servings,
+                    fed: false,
+                });
+            }
+        }
+        self.minted = key;
+        Ok(key)
     }
 
     /// The length of the Routine's Cycle, in days.
