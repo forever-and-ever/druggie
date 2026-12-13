@@ -1171,9 +1171,12 @@ impl Druggie {
                 let prev = plate(ui, "−", false, 30.0).clicked();
                 ui.label(format!("TODAY: DAY {today_in_cycle} OF {cycle}"));
                 let next = plate(ui, "+", false, 30.0).clicked();
-                self.casebook.phase_days =
-                    (self.casebook.phase_days % cycle + cycle - u32::from(prev) + u32::from(next))
+                if prev != next {
+                    self.casebook.phase_days = (self.casebook.phase_days % cycle + cycle
+                        - u32::from(prev)
+                        + u32::from(next))
                         % cycle;
+                }
             });
         }
         let taken = plate(
@@ -1327,7 +1330,9 @@ impl Druggie {
                     &mut ritual.servings,
                 );
                 let (hour, minute) = clock(ui, &mut self.water, ritual.at);
-                ritual.at = jiff::civil::time(hour, minute, 0, 0);
+                if (hour, minute) != (ritual.at.hour(), ritual.at.minute()) {
+                    ritual.at = jiff::civil::time(hour, minute, 0, 0);
+                }
                 portion(
                     ui,
                     &mut self.water,
