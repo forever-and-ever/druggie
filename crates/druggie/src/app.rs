@@ -689,15 +689,6 @@ impl Druggie {
             .show(ui, |ui| self.inspector(ui, &mut panels));
         self.panels = panels;
         inspector.agitate(&mut self.water);
-
-        // Brass names a Section after its heading. The inspector and the
-        // Ledger each have FACTORS, so qualify the inspector before the
-        // central panel contributes its own headings.
-        #[cfg(feature = "egui-test")]
-        for anchor in brass_poolrooms::instrumentation::take(ui.ctx()) {
-            let identity = anchor.identity.map(|name| format!("inspector/{name}"));
-            brass_poolrooms::instrumentation::record(ui, anchor.path, identity, anchor.rect);
-        }
         let _center = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()

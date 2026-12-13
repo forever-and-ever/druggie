@@ -392,7 +392,7 @@ pub fn show(
             cited(ui, ledger, &ledger.variability.sources);
         });
 
-        fold(ui, "FACTORS", true, &mut |ui| {
+        fold(ui, "FACTOR RULINGS", true, &mut |ui| {
             body(
                 ui,
                 "A Factor is anything about you or your week that may change how the body \
