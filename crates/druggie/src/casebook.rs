@@ -58,8 +58,6 @@ impl From<ledger::Sex> for Sex {
 #[serde(deny_unknown_fields)]
 pub struct Subject {
     pub sex: Sex,
-    /// Year of birth.
-    pub born: i16,
     pub weight_kg: f64,
 }
 
@@ -215,7 +213,6 @@ mod tests {
 chronicle = "routine"
 phase_days = 2
 [subject]
-born = 1939
 weight_kg = 70.0
 sex = "male"
 [[ritual]]
@@ -238,7 +235,7 @@ servings = 25.0
             span_h: 48.0,
         };
         let run = |b: &Casebook| {
-            let (mut case, strays) = b.case(&ledger, window, &zone, today);
+            let (mut case, strays) = b.case(&ledger, window, &zone);
             assert_eq!(strays, Vec::<String>::new());
             case.grid = vec![0.0, 9.0, 12.0, 14.0, 48.0];
             simulate(&model, &posterior, &case, 8, Streams::BASE)
@@ -381,7 +378,7 @@ impl Window {
 
 impl Casebook {
     /// The record at `path`, or a fresh one for the ledger's reference adult.
-    pub fn open(path: &Path, ledger: &Ledger, today: Date) -> Result<Self> {
+    pub fn open(path: &Path, ledger: &Ledger) -> Result<Self> {
         match fs::metadata(path) {
             Ok(info) => ensure!(
                 info.is_file(),
@@ -389,17 +386,11 @@ impl Casebook {
                 path.display()
             ),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "an adult's age in years is far below 2^15"
-                )]
-                let age = ledger.reference.age_years.round() as i16;
                 return Ok(Self {
                     minted: 0,
                     phase_days: 0,
                     subject: Subject {
                         sex: ledger.reference.sex.into(),
-                        born: today.year() - age,
                         weight_kg: ledger.reference.weight_kg,
                     },
                     chronicle: Chronicle::Log,
@@ -553,12 +544,6 @@ impl Casebook {
         }
     }
 
-    /// Whole years the subject has lived by `today`, as closely as a birth
-    /// year tells.
-    pub fn age(&self, today: Date) -> f64 {
-        f64::from(today.year()) - f64::from(self.subject.born)
-    }
-
     /// Per substance, in ledger order, its Presence given what the chronicle
     /// in use holds. `share` gives a route's typical share of its source's
     /// clearance.
@@ -623,13 +608,7 @@ impl Casebook {
 
     /// The case the engine runs for `window`, and every stray name met. In a
     /// Routine, `window` counts hours from the start of the Cycle.
-    pub fn case(
-        &self,
-        ledger: &Ledger,
-        window: Window,
-        zone: &TimeZone,
-        today: Date,
-    ) -> (Case, Vec<String>) {
+    pub fn case(&self, ledger: &Ledger, window: Window, zone: &TimeZone) -> (Case, Vec<String>) {
         let mut strays = Vec::new();
         let midnight = |date: Date| {
             date.to_zoned_datetime(zone.clone())
@@ -669,15 +648,11 @@ impl Casebook {
                 share: 1.0,
             });
         }
-        let age = self.age(today);
         for (factor, entry) in ledger.factors.iter().enumerate() {
             for (level, held) in entry.level.iter().enumerate() {
-                let implied = match held.implied {
-                    Some(Implication::Sex(sex)) => Sex::from(sex) == self.subject.sex,
-                    Some(Implication::AgeFrom(bound)) => age >= bound,
-                    None => false,
-                };
-                if implied {
+                if let Some(Implication::Sex(sex)) = held.implied
+                    && Sex::from(sex) == self.subject.sex
+                {
                     episodes.push(Episode {
                         factor,
                         level,

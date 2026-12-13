@@ -27,7 +27,7 @@ adults. It is not medical advice and it does not tell anyone what to take.
   change in mean arterial pressure after caffeine intake, including acute
   tolerance. It is not a prediction of your blood pressure or of the effect
   of ephedrine, alone or with caffeine.
-- Takes the subject's sex, age and weight, and dated Factors: smoking, the
+- Takes the subject's sex and weight, and dated Factors: smoking, the
   contraceptive pill, fluvoxamine, cimetidine, cirrhosis. A Factor that begins or ends moves the enzyme over days, as it does
   in the body.
 - Splits each band's width into what the evidence leaves unknown, what is

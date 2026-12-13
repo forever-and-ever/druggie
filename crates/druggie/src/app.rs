@@ -357,7 +357,7 @@ impl Druggie {
         let zone = TimeZone::system();
         let now = Timestamp::now();
         let path = paths.casebook_path();
-        let casebook = Casebook::open(&path, &ledger, now.to_zoned_datetime(zone.clone()).date())?;
+        let casebook = Casebook::open(&path, &ledger)?;
         let scribe = SettledScribe::spawn(
             "druggie-casebook",
             ctx,
@@ -461,10 +461,7 @@ impl Druggie {
     fn ask(&mut self) {
         let now = Timestamp::now();
         self.home = Self::home_window(self.configuration.live(), &self.casebook, now);
-        let today = now.to_zoned_datetime(self.zone.clone()).date();
-        let (case, strays) = self
-            .casebook
-            .case(&self.ledger, self.home, &self.zone, today);
+        let (case, strays) = self.casebook.case(&self.ledger, self.home, &self.zone);
         self.strays = strays;
         self.census = self
             .casebook
@@ -499,13 +496,11 @@ impl Druggie {
             ctx.request_repaint_after(self.displaced_refresh - now);
             return;
         }
-        let present = Timestamp::now();
         let window = self
-            .scope_limits(present)
+            .scope_limits(Timestamp::now())
             .cover(visible)
             .rebased(self.home.anchor);
-        let today = present.to_zoned_datetime(self.zone.clone()).date();
-        let (case, _) = self.casebook.case(&self.ledger, window, &self.zone, today);
+        let (case, _) = self.casebook.case(&self.ledger, window, &self.zone);
         self.displaced_demand = Some(window);
         self.displaced_refresh = now + DISPLACED_REFRESH;
         self.displaced_oracle.ask(Demand {
@@ -865,7 +860,7 @@ impl Druggie {
         }
         let intakes = panels.panel(ui, "intakes", "INTAKES", true, |ui| self.intakes(ui, today));
         self.water.fold(intakes.wake);
-        let subject = panels.panel(ui, "subject", "SUBJECT", true, |ui| self.subject(ui, today));
+        let subject = panels.panel(ui, "subject", "SUBJECT", true, |ui| self.subject(ui));
         self.water.fold(subject.wake);
         let factors = panels.panel(ui, "factors", "FACTORS", true, |ui| self.factors(ui, today));
         self.water.fold(factors.wake);
@@ -930,26 +925,12 @@ impl Druggie {
         }
     }
 
-    fn subject(&mut self, ui: &mut egui::Ui, today: Date) {
+    fn subject(&mut self, ui: &mut egui::Ui) {
         let subject = &mut self.casebook.subject;
         let mut female = subject.sex == Sex::Female;
         let toggle = Toggle::new(&mut female, ["FEMALE", "MALE"]).show(ui);
         self.water.toggle(&toggle);
         subject.sex = if female { Sex::Female } else { Sex::Male };
-        let _born = ui.horizontal(|ui| {
-            let _label = ui.label(chrome::eyebrow("BORN"));
-            let mut born = f64::from(subject.born);
-            let latest = f64::from(today.year() - 18);
-            let input = NumberInput::new(&mut born, 1900.0..=latest, 1.0, 0).show(ui);
-            self.water.number_input(&input);
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "the input holds the year within its range"
-            )]
-            {
-                subject.born = born.round() as i16;
-            }
-        });
         let _weight = ui.horizontal(|ui| {
             let _label = ui.label(chrome::eyebrow("WEIGHT, KG"));
             let input = NumberInput::new(&mut subject.weight_kg, 30.0..=300.0, 1.0, 0).show(ui);

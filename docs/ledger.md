@@ -67,8 +67,9 @@ A Ruling's verdict is one of:
 
 The channel says where the Factor acts: `abundance` (how much enzyme, settling
 over days), `catalysis` (how fast the enzyme works, at once), `private`,
-`renal`, `volume`, `absorption`. A Level may be `implied` by the subject's
-sex or age, in which case nobody chooses it.
+`renal`, `volume`, `absorption`. An `implied` Level is not selectable.
+The Casebook infers Levels from sex. Study arms can also imply a Level
+from age.
 
 ## After an edit
 
