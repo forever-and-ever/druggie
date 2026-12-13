@@ -406,8 +406,20 @@ impl Casebook {
         }
         let text = fs::read_to_string(path)
             .with_context(|| format!("read the casebook at {}", path.display()))?;
-        let mut casebook: Self = toml::from_str(&text)
-            .with_context(|| format!("parse the casebook at {}", path.display()))?;
+        // A TOML source excerpt can quote a whole private record.
+        let mut casebook: Self = toml::from_str(&text).map_err(|mut fault: toml::de::Error| {
+            let location = fault
+                .span()
+                .and_then(|span| text.get(..span.start))
+                .map_or_else(String::new, |prefix| {
+                    format!(":{}", prefix.split('\n').count())
+                });
+            fault.set_input(None);
+            anyhow::Error::new(fault).context(format!(
+                "parse the casebook at {}{location}",
+                path.display()
+            ))
+        })?;
         ensure!(
             casebook.subject.weight_kg.is_finite() && casebook.subject.weight_kg > 0.0,
             "the casebook at {} needs a positive, finite weight",
@@ -443,12 +455,10 @@ impl Casebook {
             ensure!(
                 (1..=LONGEST_INTERVAL).contains(&ritual.every_days)
                     && (1..=ritual.every_days).contains(&ritual.first_day),
-                "the casebook at {} keeps {} every {} days from day {}: a Ritual falls every 1 \
+                "the casebook at {} has an invalid schedule for key {}: a Ritual falls every 1 \
                  to {LONGEST_INTERVAL} days, first within its interval",
                 path.display(),
-                ritual.vehicle,
-                ritual.every_days,
-                ritual.first_day,
+                ritual.key,
             );
         }
         ensure!(
