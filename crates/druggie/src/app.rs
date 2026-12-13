@@ -244,8 +244,8 @@ fn product(
     chosen
 }
 
-/// The hour and minute a row is taken at.
-fn clock(ui: &mut egui::Ui, water: &mut Surface, at: Time) -> (i8, i8) {
+/// Keep subminute precision until one of the clock wheels turns.
+fn clock(ui: &mut egui::Ui, water: &mut Surface, at: Time) -> Time {
     let mut hour = f64::from(at.hour());
     let mut minute = f64::from(at.minute());
     let _clock = ui.horizontal(|ui| {
@@ -259,7 +259,61 @@ fn clock(ui: &mut egui::Ui, water: &mut Surface, at: Time) -> (i8, i8) {
         clippy::cast_possible_truncation,
         reason = "the inputs hold an hour and a minute within their ranges"
     )]
-    (hour.round() as i8, minute.round() as i8)
+    let selected = (hour.round() as i8, minute.round() as i8);
+    if selected == (at.hour(), at.minute()) {
+        at
+    } else {
+        jiff::civil::time(selected.0, selected.1, 0, 0)
+    }
+}
+
+// A handwritten Casebook may exceed a control's stops. Let the control
+// display its current value without treating normalization as user input.
+fn quantity(
+    ui: &mut egui::Ui,
+    water: &mut Surface,
+    value: &mut f64,
+    bounds: std::ops::RangeInclusive<f64>,
+    step: f64,
+) {
+    let (low, high) = bounds.into_inner();
+    let mut shown = *value;
+    let digits = if shown.fract() == 0.0 {
+        0
+    } else {
+        shown
+            .to_string()
+            .split_once('.')
+            .map_or(0, |(_, fraction)| fraction.len().min(15))
+    };
+    let precision = digits.max(usize::from(step.fract() != 0.0));
+    let range = low.min(shown)..=high.max(shown);
+    let input = NumberInput::new(&mut shown, range, step, precision).show(ui);
+    water.number_input(&input);
+    if shown.to_bits() != value.to_bits() {
+        *value = shown.clamp(low, high);
+    }
+}
+
+fn turn_date(
+    ui: &mut egui::Ui,
+    water: &mut Surface,
+    label: &str,
+    date: Date,
+    bounds: std::ops::RangeInclusive<i16>,
+) -> Date {
+    let (first, last) = bounds.into_inner();
+    let years = i32::from(first.min(date.year()))..=i32::from(last.max(date.year()));
+    let mut day = Day(date);
+    let spool = DateSpool::new(&mut day, years).show(ui, label);
+    water.date_spool(&spool);
+    let selected = day.0;
+    if selected.year() == date.year() {
+        return selected;
+    }
+    let year = selected.year().clamp(first, last);
+    Date::new(year, selected.month(), selected.day())
+        .unwrap_or_else(|_| jiff::civil::date(year, selected.month(), 1).last_of_month())
 }
 
 /// How many servings of `vehicle` a row takes, and whether with food.
@@ -273,14 +327,7 @@ fn portion(
     let _amount = ui.horizontal(|ui| {
         if let Some(vehicle) = vehicle {
             let step = vehicle.serving.step;
-            let input = NumberInput::new(
-                servings,
-                step..=400.0 * step,
-                step,
-                usize::from(step.fract() != 0.0),
-            )
-            .show(ui);
-            water.number_input(&input);
+            quantity(ui, water, servings, step..=400.0 * step, step);
             let _noun = ui.label(chrome::muted(vehicle.serving.noun.to_uppercase()));
         }
     });
@@ -922,8 +969,13 @@ impl Druggie {
         subject.sex = if female { Sex::Female } else { Sex::Male };
         let _weight = ui.horizontal(|ui| {
             let _label = ui.label(chrome::eyebrow("WEIGHT, KG"));
-            let input = NumberInput::new(&mut subject.weight_kg, 30.0..=300.0, 1.0, 0).show(ui);
-            self.water.number_input(&input);
+            quantity(
+                ui,
+                &mut self.water,
+                &mut subject.weight_kg,
+                30.0..=300.0,
+                1.0,
+            );
         });
         let _remit = ui.label(chrome::muted("For adults who are not pregnant."));
     }
@@ -966,8 +1018,13 @@ impl Druggie {
                 .iter()
                 .filter(|level| level.implied.is_none())
                 .collect();
+            let held = levels
+                .iter()
+                .position(|level| level.id.as_str() == holding.level);
             let definition = match levels.as_slice() {
-                [only] => format!("{} Counted as {}.", factor.glossary, lowered(&only.name)),
+                [only] if held.is_some() => {
+                    format!("{} Counted as {}.", factor.glossary, lowered(&only.name))
+                }
                 _ => factor.glossary.clone(),
             };
             let _section = ui.push_id(("factor", factor.id.as_str()), |ui| {
@@ -991,33 +1048,37 @@ impl Druggie {
                 let _body = ui.horizontal(|ui| {
                     ui.add_space(inset);
                     let _column = ui.vertical(|ui| {
-                        if let [first, second] = levels.as_slice() {
-                            let mut upper = holding.level == first.id.as_str();
-                            let legends = [first.name.to_uppercase(), second.name.to_uppercase()];
-                            let toggle =
-                                Toggle::new(&mut upper, [&legends[0], &legends[1]]).show(ui);
-                            self.water.toggle(&toggle);
-                            holding.level = if upper { first } else { second }.id.to_string();
-                        } else if levels.len() > 2 {
-                            let legends: Vec<String> = levels
-                                .iter()
-                                .map(|level| level.name.to_uppercase())
-                                .collect();
-                            let legends: Vec<&str> = legends.iter().map(String::as_str).collect();
-                            let mut chosen = levels
-                                .iter()
-                                .position(|level| level.id.as_str() == holding.level)
-                                .unwrap_or(0);
-                            if legends.len() <= DIAL_STATIONS {
-                                let dial = Dial::new(&mut chosen, &legends).submerged(wet).show(ui);
-                                self.water.dial(&dial);
-                            } else {
-                                let mut spun = Some(chosen);
-                                let spool = LabelSpool::new(&legends, &mut spun).show(ui, "level");
-                                self.water.spool(&spool);
-                                chosen = spun.unwrap_or(chosen);
+                        let legends = levels
+                            .iter()
+                            .map(|level| level.name.to_uppercase())
+                            .collect::<Vec<_>>();
+                        let labels = legends.iter().map(String::as_str).collect::<Vec<_>>();
+                        let mut chosen = held;
+                        match (labels.as_slice(), held) {
+                            ([_], Some(_)) => {}
+                            ([first, second], Some(index)) => {
+                                let mut upper = index == 0;
+                                let toggle = Toggle::new(&mut upper, [first, second]).show(ui);
+                                self.water.toggle(&toggle);
+                                chosen = Some(usize::from(!upper));
                             }
-                            holding.level = levels[chosen].id.to_string();
+                            (_, Some(mut index)) if labels.len() <= DIAL_STATIONS => {
+                                let dial = Dial::new(&mut index, &labels).submerged(wet).show(ui);
+                                self.water.dial(&dial);
+                                chosen = Some(index);
+                            }
+                            _ => {
+                                // An unrecognized level is not a choice of either extreme.
+                                let spool = LabelSpool::new(&labels, &mut chosen)
+                                    .allow_none(held.is_none())
+                                    .show(ui, "level");
+                                self.water.spool(&spool);
+                            }
+                        }
+                        if chosen != held
+                            && let Some(index) = chosen
+                        {
+                            holding.level = levels[index].id.to_string();
                         }
                         let mut dated = [holding.since.is_some(), holding.until.is_some()];
                         let _ticks = ui.horizontal(|ui| {
@@ -1036,16 +1097,13 @@ impl Druggie {
                             *bound = match (*bound, dated) {
                                 (_, false) => None,
                                 (None, true) => Some(today),
-                                (Some(date), true) => {
-                                    let mut day = Day(date);
-                                    let spool = DateSpool::new(
-                                        &mut day,
-                                        1990..=i32::from(today.year()) + 1,
-                                    )
-                                    .show(ui, label);
-                                    self.water.date_spool(&spool);
-                                    Some(day.0)
-                                }
+                                (Some(date), true) => Some(turn_date(
+                                    ui,
+                                    &mut self.water,
+                                    label,
+                                    date,
+                                    1990..=(today.year() + 1).min(Date::MAX.year()),
+                                )),
                             };
                         }
                     });
@@ -1247,18 +1305,11 @@ impl Druggie {
                     &mut entry.vehicle,
                     &mut entry.servings,
                 );
-                let mut day = Day(local.date());
-                let dated =
-                    DateSpool::new(&mut day, 2000..=i32::from(local.year()) + 1).show(ui, "day");
-                self.water.date_spool(&dated);
-                let (hour, minute) = clock(ui, &mut self.water, local.time());
-                let moved = day
-                    .0
-                    .at(hour, minute, 0, 0)
-                    .to_zoned_datetime(self.zone.clone());
-                if let Ok(moved) = moved
-                    && (moved.date(), moved.hour(), moved.minute())
-                        != (local.date(), local.hour(), local.minute())
+                let last_year = (local.year() + 1).clamp(2000, Date::MAX.year());
+                let day = turn_date(ui, &mut self.water, "day", local.date(), 2000..=last_year);
+                let time = clock(ui, &mut self.water, local.time());
+                if (day, time) != (local.date(), local.time())
+                    && let Ok(moved) = day.to_datetime(time).to_zoned_datetime(self.zone.clone())
                 {
                     entry.at = moved.timestamp();
                 }
@@ -1308,6 +1359,7 @@ impl Druggie {
             );
             let open = self.open == Some(ritual.key);
             let (axed, summary) = row(ui, &mut self.water, &title, open);
+            witness::response(ui, Target::Intake(ritual.key), &summary);
             if axed {
                 condemned = Some(index);
                 continue;
@@ -1329,10 +1381,7 @@ impl Druggie {
                     &mut ritual.vehicle,
                     &mut ritual.servings,
                 );
-                let (hour, minute) = clock(ui, &mut self.water, ritual.at);
-                if (hour, minute) != (ritual.at.hour(), ritual.at.minute()) {
-                    ritual.at = jiff::civil::time(hour, minute, 0, 0);
-                }
+                ritual.at = clock(ui, &mut self.water, ritual.at);
                 portion(
                     ui,
                     &mut self.water,

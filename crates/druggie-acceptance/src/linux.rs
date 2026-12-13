@@ -13,6 +13,8 @@ use serde::Deserialize;
 
 const WAIT: Duration = Duration::from_secs(30);
 
+const CASEBOOK: &str = "xdg/data/druggie/casebook.toml";
+
 #[derive(Deserialize)]
 struct Observation {
     contract: String,
@@ -21,10 +23,12 @@ struct Observation {
     apportioned: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 struct Record {
     intake: Vec<Intake>,
     holding: Vec<Holding>,
+    #[serde(flatten)]
+    rest: toml::Table,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -101,7 +105,7 @@ fn saved(
             return Err("waiting for the current Scope".to_owned());
         }
         let text = bed
-            .read_private_to_string("xdg/data/druggie/casebook.toml")
+            .read_private_to_string(CASEBOOK)
             .map_err(|error| error.to_string())?;
         let book: Record = toml::from_str(&text).map_err(|error| error.to_string())?;
         if !check(&book) {
@@ -183,6 +187,55 @@ fn casebook(bed: &Testbed, binary: &Path, artifacts: &Path) -> Result<()> {
     )?;
     let _finished = restored.finish()?;
     restart.terminate()?;
+    handwritten_routine(bed, binary)
+}
+
+// The controls have coarser stops than a hand-authored Casebook. A single
+// edit must not replace neighboring values with their displayed detents.
+fn handwritten_routine(bed: &Testbed, binary: &Path) -> Result<()> {
+    const BOOK: &str = r#"# Handwritten
+chronicle = "routine"
+minted = 1
+phase_days = 2
+intake = []
+holding = []
+
+[subject]
+weight_kg = 70.0
+sex = "male"
+
+[[ritual]]
+key = 1
+vehicle = "caffeine"
+at = "11:43:53.432"
+every_days = 2
+first_day = 1
+servings = 25.0
+fed = false
+"#;
+    let _fixture = bed.write_private(CASEBOOK, BOOK)?;
+    let app = launch(bed, binary)?;
+    let mut story = bind(bed, &app)?;
+    let _open = story.click(Target::Intake(1))?.next_frame()?;
+    let editor = Target::WithFood.to_string();
+    let _shown = story.probe_mut().wait(&app, WAIT, "Ritual open", |frame| {
+        frame.anchor(&editor).is_some() && frame.state.apportioned
+    })?;
+    ensure!(
+        bed.read_private_to_string(CASEBOOK)? == BOOK,
+        "viewing the Routine rewrote the Casebook"
+    );
+    let expected: Record = toml::from_str(&BOOK.replace("fed = false", "fed = true"))?;
+    let _edited = story.click(Target::WithFood)?.next_frame()?;
+    let _fed = saved(
+        bed,
+        &app,
+        &mut story,
+        "edit only the Ritual's food flag",
+        |book| *book == expected,
+    )?;
+    let _finished = story.finish()?;
+    app.terminate()?;
     Ok(())
 }
 
